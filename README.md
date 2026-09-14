@@ -15,6 +15,15 @@ ThreatLens solves this by combining **on-device zero-telemetry browser scanning*
 
 ---
 
+## 📸 Product Preview — Chrome Extension Copilot
+
+<div align="center">
+  <img src="assets/extension-sidepanel.png" alt="ThreatLens Chrome Extension Copilot" width="400" />
+  <p><sub><strong>Figure 1:</strong> ThreatLens Chrome MV3 Extension Sidepanel — In-context real-time message scanning, live malvertising & popunder protection (demonstrated on netmirror.app streaming trap), deep headless sandbox telemetry, and one-click forensic escalation.</sub></p>
+</div>
+
+---
+
 ## ⚡ Core Capabilities
 
 ### 1. 🔍 In-Context Browser Copilot (Chrome MV3)
@@ -88,6 +97,75 @@ ThreatLens solves this by combining **on-device zero-telemetry browser scanning*
                      ▼
        [ Real-time SSE Stream & Web Console (Port 3000) ]
 ```
+
+---
+
+## 🔬 How the Sandbox Environment Works
+
+ThreatLens implements a defense-in-depth, multi-stage sandbox architecture designed to safely detonate, observe, and deconstruct deceptive destinations without exposing analyst machines or internal networks:
+
+```
++───────────────────────────────────────────────────────────────────────────+
+│                       ThreatLens Sandbox Lifecycle                        │
++───────────────────────────────────────────────────────────────────────────+
+                                      │
+    1. Scope & Egress Containment     ▼
+       [ Boundary Check ] ──(Fails Closed)──► Blocks Unauthorized SSRF
+              │ (Authorized Scope)
+              ▼
+    2. Tri-Profile Headless Detonation (Parallel Execution)
+       ├── Crawler Profile    (ThreatLensCrawler/1.0)  ──► Checks bot response
+       ├── Desktop Profile    (Chrome/Win64)           ──► Checks standard view
+       └── Mobile Profile     (iPhone/Safari)          ──► Checks targeted view
+              │
+              ▼
+    3. Differential Cloaking Engine (Semantic Diffing)
+       └── Detects status (403 vs 200), title, and form discrepancies [T1027]
+              │
+              ▼
+    4. Domain Integrity & Malvertising Defense
+       └── Scans for popunders, clickjacking overlays, deceptive ad hops
+              │
+              ▼
+    5. Synthetic Canary Exfiltration Probing
+       └── Injects tracked tokens (`TL-CANARY-*`) to confirm data exfiltration
+              │
+              ▼
+    6. Gemini 3.8 Flash AI Synthesis & STIX 2.1 Threat Packaging
+       └── MITRE ATT&CK mapping + SIEM JSON bundle generation
+```
+
+### 1. Fail-Closed Egress Boundary & SSRF Containment
+- All incoming URLs undergo canonicalization and regex validation.
+- Destructive egress probes are strictly constrained: targets outside an active authorization scope (configured in `ScopeService`) are contained (`target.denied` / `investigation_incomplete`), preventing adversaries from using the sandbox for arbitrary Server-Side Request Forgery (SSRF) or lateral network traversal.
+
+### 2. Tri-Profile Multi-User-Agent Detonation
+- Phishing operators routinely employ bot-detection scripts (e.g. Cloudflare Turnstile, FingerprintJS, custom IP/UA filters) to present harmless pages or HTTP 403 errors to automated scanners while serving malicious credential harvesting forms exclusively to end-user mobile devices.
+- ThreatLens simultaneously detonates targets using **three distinct isolated browser profiles**:
+  1. **Crawler UA**: `ThreatLensCrawler/1.0 (+https://threatlens.local/bot)`
+  2. **Desktop Chrome**: Full modern Windows 64-bit desktop Chromium signature
+  3. **Mobile Emulation**: Mobile Safari on iOS signature
+- Each profile records full response telemetry: final redirected URL, status code, DOM structure, forms, and input field types.
+
+### 3. Differential Semantic Diffing & Anti-Analysis Detection
+- The differential engine compares artifacts across all three profile executions:
+  - **Status Cloaking**: Site responds `403 Forbidden` to crawler but `200 OK` to mobile.
+  - **DOM Cloaking**: Crawler receives an error placeholder while mobile receives an HTML `<form>` containing `<input type="password">`.
+  - **Redirect Divergence**: Crawler remains on the landing domain while mobile is chained through an external ad network or credential harvester.
+- Discrepancies immediately trigger a high-severity flag: **Adversarial Anti-Analysis Cloaking (MITRE ATT&CK T1027)**.
+
+### 4. Live Domain Integrity & Malvertising Defense
+- Real-world scam, streaming, and piracy domains (e.g. `netmirror`, fake streaming players, mirror networks) often boast valid registered domains and SSL certificates.
+- ThreatLens evaluates domain heuristics, popunder scripts, full-screen transparent clickjacking overlays (`z-index: 999999`), and unprompted redirect chains that lead users toward drive-by malware or coercive scareware alerts.
+
+### 5. Scoped Canary Injection & Mock Exfiltration Verification
+- In authorized laboratory or target environments, ThreatLens injects cryptographically generated synthetic canary tokens (`TL-CANARY-[fingerprint]`).
+- The sandbox simulates benign form submission and monitors whether the mock exfiltration endpoint (`/api/mock-receiver/submissions`) registers receipt of the token, confirming credential theft without ever putting real user credentials at risk.
+
+### 6. Gemini 3.8 Flash AI Synthesis & STIX 2.1 Incident Packaging
+- The assembled forensic evidence (DOM hierarchy, redirects, cloaking diffs, heuristic scores) is structured into a prompt for Google Gemini 3.8 Flash.
+- Gemini analyzes social engineering coercion, urgency markers, and evasion maneuvers, outputting an executive SOC analyst takeaway with exact **MITRE ATT&CK technique classifications** (e.g., `[T1566.002 Spearphishing Link]`, `[T1056 Input Capture]`, `[T1027 Obfuscated/Cloaked Files]`).
+- The final assessment is packaged into standardized **STIX 2.1 Threat Report JSON** format for seamless SIEM integration.
 
 ---
 
