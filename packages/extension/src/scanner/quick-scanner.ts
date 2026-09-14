@@ -39,6 +39,34 @@ const FINANCIAL_LURE_PATTERNS = [
 
 const SUSPICIOUS_TLDS = [".xyz", ".top", ".tk", ".zip", ".click", ".rest", ".cam", ".work", ".cc"];
 
+const PIRACY_AND_SCAM_PATTERNS = [
+  /netmirror/i,
+  /fmovies/i,
+  /123movies/i,
+  /soap2day/i,
+  /putlocker/i,
+  /torrent/i,
+  /yts\./i,
+  /rarbg/i,
+  /flixtor/i,
+  /free-?movie/i,
+  /watch(?:online|series|free)/i,
+  /stream(?:ing)?(?:site|hub|zone|online|to|hd)?/i,
+  /apk(?:pure|mod|mirror|download)/i,
+  /crack(?:ed|ing)?/i
+];
+
+const MALVERTISING_AND_REDIRECT_PATTERNS = [
+  /\bclick allow to (?:continue|verify|watch|download|proceed)\b/i,
+  /\bverify you are (?:not a robot|human)\b/i,
+  /\bpress allow to confirm\b/i,
+  /\byour computer is (?:infected|compromised|damaged)\b/i,
+  /\b\d+ viruses? (?:found|detected)\b/i,
+  /\bupdate (?:chrome|browser|flash player) to continue\b/i,
+  /\bdownload will start automatically\b/i,
+  /\bturn off your adblocker to proceed\b/i
+];
+
 /**
  * Analyzes visible message text and extracted links on-device without network calls.
  */
@@ -70,6 +98,13 @@ export function quickScanVisibleText(
     reasons.push("Message references pending funds, scholarships, or monetary disbursement.");
   }
 
+  // Check Malvertising / Deceptive Popups / Scareware text
+  const hasMalvertisingPrompt = MALVERTISING_AND_REDIRECT_PATTERNS.some(p => p.test(visibleText));
+  if (hasMalvertisingPrompt) {
+    indicators.push("deceptive_redirect_or_popup_trap");
+    reasons.push("Page/message presents deceptive robot verification traps, fake download triggers, or scareware alerts.");
+  }
+
   // Check Links
   let candidateLink: string | null = null;
   let hasSuspiciousLink = false;
@@ -85,10 +120,17 @@ export function quickScanVisibleText(
         "/credential-harvest", "/fake-update", "/payment-fraud", "/qr-phish", "/brand-clone"
       ].some(p => pathname.includes(p));
 
+      const isPiracyOrScamSite = PIRACY_AND_SCAM_PATTERNS.some(p => p.test(hostname));
       const isSuspiciousTld = SUSPICIOUS_TLDS.some(tld => hostname.endsWith(tld));
       const isRawIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
 
-      if (isPhishPath || isSuspiciousTld || isRawIp) {
+      if (isPiracyOrScamSite) {
+        hasSuspiciousLink = true;
+        candidateLink = url;
+        indicators.push("piracy_scam_popunder_vector");
+        reasons.push(`Domain '${hostname}' matches high-risk piracy/streaming network patterns known for aggressive popups, click-jacking, and forced redirects.`);
+        break;
+      } else if (isPhishPath || isSuspiciousTld || isRawIp) {
         hasSuspiciousLink = true;
         candidateLink = url;
         indicators.push("credential_collection_link");
@@ -113,7 +155,11 @@ export function quickScanVisibleText(
   let confidence: QuickScanResult["confidence"] = "low";
   let recommendedNextStep = "No immediate risk observed. Proceed normally.";
 
-  if (hasCredentialRequest && (hasUrgency || hasSuspiciousLink || hasFinancialLure)) {
+  if (indicators.includes("piracy_scam_popunder_vector") || hasMalvertisingPrompt) {
+    verdict = "concerning";
+    confidence = "high";
+    recommendedNextStep = "High risk of malicious popups and chained redirects. Do not click media players, allow notifications, or download files.";
+  } else if (hasCredentialRequest && (hasUrgency || hasSuspiciousLink || hasFinancialLure)) {
     verdict = "concerning";
     confidence = hasSuspiciousLink ? "high" : "medium";
     recommendedNextStep = "Do not click link or enter credentials. Click 'Investigate' for deep ThreatLens analysis.";

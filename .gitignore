@@ -9,10 +9,12 @@ coverage/
 *.zip
 packages/web/downloads/
 
-# All documentation, markdown, and agent files excluded
-*.md
-**/*.md
+# Exclude internal documentation
 docs/
 docs/**
 CHROMEWEBSTORE.md
-README.md
+
+# Keep root README.md, exclude other markdown files
+*.md
+**/*.md
+!README.md

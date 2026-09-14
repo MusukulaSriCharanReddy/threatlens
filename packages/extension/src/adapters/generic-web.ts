@@ -23,6 +23,37 @@ export const GENERIC_WEB_ADAPTER = {
     const results: ExtractedMessage[] = [];
     const seenTexts = new Set<string>();
 
+    // 1. Check if the active page domain itself is associated with high-risk piracy/streaming networks
+    const currentUrl = doc.location?.href || "";
+    let currentHost = "";
+    try { currentHost = new URL(currentUrl).hostname.toLowerCase(); } catch {}
+
+    const isPiracyDomain = /(netmirror|fmovies|123movies|soap2day|putlocker|torrent|yts|flixtor|stream(?:site|hub|zone|online|to|hd)?|free-?movie|watch(?:series|online)|crack|warez|apk(?:pure|mod)?)/i.test(currentHost);
+
+    if (isPiracyDomain && currentHost) {
+      results.push({
+        id: `domain-integrity-risk-${Date.now().toString(36)}`,
+        sourceAdapter: "generic-web",
+        sender: "🚨 High-Risk Domain & Malvertising Warning",
+        subject: `Active Site: ${currentHost}`,
+        visibleText: `This domain matches high-risk piracy and media streaming networks. While the domain has valid registration, these portals routinely deploy clickjacking transparent overlays, unprompted popunders, and chained redirects to malicious adware/scareware payloads.`,
+        relevantExcerpt: `High-risk piracy/streaming portal (${currentHost}) with malicious popups and redirect threat vectors.`,
+        detectedUrls: [currentUrl],
+        quickScanResult: {
+          verdict: "concerning",
+          confidence: "high",
+          indicators: ["malicious_popups_and_redirects", "piracy_scam_popunder_vector"],
+          reasons: [
+            `Domain '${currentHost}' matches high-risk piracy/streaming distribution networks.`,
+            "Active risk of deceptive clickjacking overlays and unprompted window.open popunders.",
+            "Routinely targets users with fake 'Robot Verification' and browser notification hijacking."
+          ],
+          candidateLink: currentUrl,
+          recommendedNextStep: "Do not click media players or download files. Do not grant browser notification permissions."
+        }
+      });
+    }
+
     // Candidate message/card selectors on general websites
     const selectors = [
       "article",

@@ -480,6 +480,27 @@ export class AnalysisService {
             text: "The destination was not fetched; external URL behavior remains unverified by design.",
             evidenceIds: [ev.id]
           });
+
+          // Live Domain Integrity & Threat Classification Check for Public URLs
+          if (targetUrl) {
+            const host = targetUrl.host.toLowerCase();
+            const isPiracyOrScamSite = /(netmirror|fmovies|123movies|soap2day|putlocker|torrent|yts|flixtor|stream(?:site|hub|zone|online|to|hd)?|free-?movie|watch(?:series|online)|crack|warez|apk(?:pure|mod)?)/i.test(host);
+
+            if (isPiracyOrScamSite) {
+              concern = true;
+              const repEv = this.emit(id, {
+                eventType: "assessment.updated",
+                sourceRef: "domain_integrity_classifier",
+                destinationRedacted: input.url ? redactUrl(input.url) : null,
+                coverageSource: "domain_reputation",
+                fieldCategories: ["piracy_vector", "malvertising_popups", "forced_redirects"]
+              });
+              reasons.unshift({
+                text: `Domain Integrity Warning: “${host}” matches high-risk piracy/streaming or deceptive ad-distribution networks. While holding a registered DNS domain, such sites routinely deploy aggressive clickjacking popunders, chained redirects, and drive-by malware traps that compromise user security.`,
+                evidenceIds: [repEv.id]
+              });
+            }
+          }
         } else {
           // Controlled fixture analysis
           coverage.sandbox = "complete";
