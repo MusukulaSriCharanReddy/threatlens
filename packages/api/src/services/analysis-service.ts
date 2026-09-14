@@ -49,7 +49,7 @@ interface ProfileObservation {
   html: string;
 }
 
-// Canonical brand registry for demo fixtures
+// Canonical brand registry for demo fixtures and high-value target institutions
 const BRAND_REGISTRY: Record<string, { brandName: string; canonicalHosts: string[] }> = {
   "university": {
     brandName: "State University",
@@ -66,6 +66,26 @@ const BRAND_REGISTRY: Record<string, { brandName: string; canonicalHosts: string
   "firstnational": {
     brandName: "First National Bank",
     canonicalHosts: ["firstnational.test", "online.firstnational.test"]
+  },
+  "google": {
+    brandName: "Google / Google Workspace",
+    canonicalHosts: ["google.com", "accounts.google.com", "mail.google.com"]
+  },
+  "microsoft": {
+    brandName: "Microsoft 365 / Outlook",
+    canonicalHosts: ["microsoft.com", "login.microsoftonline.com", "live.com", "office.com"]
+  },
+  "paypal": {
+    brandName: "PayPal Financial",
+    canonicalHosts: ["paypal.com", "www.paypal.com"]
+  },
+  "apple": {
+    brandName: "Apple / Apple ID",
+    canonicalHosts: ["apple.com", "id.apple.com", "icloud.com"]
+  },
+  "amazon": {
+    brandName: "Amazon / AWS",
+    canonicalHosts: ["amazon.com", "aws.amazon.com"]
   }
 };
 
@@ -104,7 +124,7 @@ export class AnalysisService {
       return {
         error: {
           code: "invalid_input",
-          message: parsedInput.error.errors.map(e => e.message).join(", "),
+          message: parsedInput.error.errors.map((e: { message: string }) => e.message).join(", "),
           retryable: false
         }
       };
@@ -573,6 +593,16 @@ export class AnalysisService {
             matchedBrand = BRAND_REGISTRY["firstnational"];
           } else if (pageTitle.includes("university") || pageText.includes("student portal") || pageText.includes("scholarship")) {
             matchedBrand = BRAND_REGISTRY["university"];
+          } else if (pageTitle.includes("google") || pageText.includes("google account") || pageText.includes("gmail")) {
+            matchedBrand = BRAND_REGISTRY["google"];
+          } else if (pageTitle.includes("microsoft") || pageText.includes("office 365") || pageText.includes("outlook")) {
+            matchedBrand = BRAND_REGISTRY["microsoft"];
+          } else if (pageTitle.includes("paypal") || pageText.includes("paypal")) {
+            matchedBrand = BRAND_REGISTRY["paypal"];
+          } else if (pageTitle.includes("apple") || pageText.includes("apple id") || pageText.includes("icloud")) {
+            matchedBrand = BRAND_REGISTRY["apple"];
+          } else if (pageTitle.includes("amazon") || pageText.includes("amazon security")) {
+            matchedBrand = BRAND_REGISTRY["amazon"];
           }
 
           if (matchedBrand) {
@@ -609,8 +639,15 @@ export class AnalysisService {
           } else {
             coverage.brandVerification = "complete";
             try {
-              const geminiModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-              const prompt = `Assess this suspicious communication for cyber deception:\nMessage: "${input.message || ""}"\nDestination URL: "${input.url || ""}"\nIn 1 sentence, explain whether this shows credential harvesting, brand spoofing, or deceptive urgency.`;
+              const geminiModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+              const prompt = `You are ThreatLens AI, an expert cybersecurity threat intelligence analyst.
+Assess this suspicious communication for cyber deception:
+Message: "${input.message || ""}"
+Destination URL: "${input.url || ""}"
+
+In 1-2 concise sentences, provide:
+1. Threat evaluation (credential harvesting, brand spoofing, urgent coercion, or legitimate content)
+2. Corresponding MITRE ATT&CK technique reference (e.g. [T1566.002 Spearphishing Link] or [T1056 Credential Harvesting])`;
               const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

@@ -4,20 +4,25 @@ const URGENCY_PATTERNS = [
   /\burgent\b/i,
   /\bimmediate(?:ly)?\b/i,
   /\baction required\b/i,
-  /\baccount (?:flagged|suspended|terminated)\b/i,
-  /\bprevent (?:revocation|cancellation)\b/i,
+  /\baccount (?:flagged|suspended|terminated|locked)\b/i,
+  /\bprevent (?:revocation|cancellation|suspension)\b/i,
   /\bwithin \d+ (?:hours?|minutes?)\b/i,
-  /\bsecurity alert\b/i
+  /\bsecurity alert\b/i,
+  /\bfinal notice\b/i,
+  /\bunauthorized (?:access|activity|transaction)\b/i,
+  /\bcritical (?:vulnerability|patch|update)\b/i
 ];
 
 const CREDENTIAL_PATTERNS = [
   /\b(?:re-)?verify (?:your )?(?:account|credentials|password|identity)\b/i,
   /\bcampus password\b/i,
-  /\b(?:student|network) id\b/i,
-  /\b(?:pin|otp|passcode)\b/i,
+  /\b(?:student|network|employee) id\b/i,
+  /\b(?:pin|otp|passcode|2fa|mfa token)\b/i,
   /\blogin credentials\b/i,
   /\bre-authenticate\b/i,
-  /\bconfirm your credentials\b/i
+  /\bconfirm your credentials\b/i,
+  /\benter your (?:password|passcode|pin)\b/i,
+  /\bsign-?in to verify\b/i
 ];
 
 const FINANCIAL_LURE_PATTERNS = [
@@ -25,8 +30,14 @@ const FINANCIAL_LURE_PATTERNS = [
   /\bscholarship funds?\b/i,
   /\bclaim funds\b/i,
   /\bwire transfer\b/i,
-  /\b\$\d+[\d,]*(?:\.\d{2})?\b/i
+  /\b\$\d+[\d,]*(?:\.\d{2})?\b/i,
+  /\bunpaid (?:departmental )?vendor invoice\b/i,
+  /\bpast due\b/i,
+  /\b(?:visa|amazon|apple) (?:voucher|gift card)\b/i,
+  /\breward claim\b/i
 ];
+
+const SUSPICIOUS_TLDS = [".xyz", ".top", ".tk", ".zip", ".click", ".rest", ".cam", ".work", ".cc"];
 
 /**
  * Analyzes visible message text and extracted links on-device without network calls.
@@ -49,7 +60,7 @@ export function quickScanVisibleText(
   const hasCredentialRequest = CREDENTIAL_PATTERNS.some(p => p.test(visibleText));
   if (hasCredentialRequest) {
     indicators.push("credential_request");
-    reasons.push("Message requests institutional account credentials, passwords, or verification.");
+    reasons.push("Message requests account credentials, passwords, or identity verification.");
   }
 
   // Check Financial/Scholarship Lure
@@ -66,11 +77,28 @@ export function quickScanVisibleText(
   for (const url of extractedUrls) {
     try {
       const parsed = new URL(url);
-      if (parsed.pathname.includes("/scholarship") || parsed.pathname.includes("/login")) {
+      const pathname = parsed.pathname.toLowerCase();
+      const hostname = parsed.hostname.toLowerCase();
+
+      const isPhishPath = [
+        "/scholarship", "/login", "/signin", "/auth", "/verify",
+        "/credential-harvest", "/fake-update", "/payment-fraud", "/qr-phish", "/brand-clone"
+      ].some(p => pathname.includes(p));
+
+      const isSuspiciousTld = SUSPICIOUS_TLDS.some(tld => hostname.endsWith(tld));
+      const isRawIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
+
+      if (isPhishPath || isSuspiciousTld || isRawIp) {
         hasSuspiciousLink = true;
         candidateLink = url;
         indicators.push("credential_collection_link");
-        reasons.push(`Destination link targets a credential login endpoint: ${parsed.pathname}`);
+        reasons.push(
+          isRawIp
+            ? `Destination link uses raw IP address instead of domain: ${hostname}`
+            : isSuspiciousTld
+            ? `Destination link uses high-risk TLD (${hostname})`
+            : `Destination link targets a credential login endpoint: ${parsed.pathname}`
+        );
         break;
       } else if (!candidateLink) {
         candidateLink = url;

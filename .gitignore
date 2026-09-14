@@ -2,14 +2,17 @@ node_modules/
 **/dist/
 dist/
 *.log
-.env
-.env.local
+.env*
+!.env.example
 coverage/
 .DS_Store
 *.zip
 packages/web/downloads/
 
-# Documentation and agent files excluded from submission repository
+# All documentation, markdown, and agent files excluded
+*.md
+**/*.md
 docs/
+docs/**
 CHROMEWEBSTORE.md
 README.md

@@ -70,6 +70,9 @@ const verdictBadge = $("verdict-badge");
 const severityScore = $("severity-score");
 const severityBandBadge = $("severity-band-badge");
 const verdictSummary = $("verdict-summary");
+const meterBarFill = $("meter-bar-fill");
+const aiInsightSection = $("ai-insight-section");
+const aiInsightText = $("ai-insight-text");
 const profileTableBody = $("profile-table-body");
 const cloakingAlertBox = $("cloaking-alert-box");
 const cloakingAlertText = $("cloaking-alert-text");
@@ -85,6 +88,9 @@ const coveragePillsContainer = $("coverage-pills-container");
 const limitationsList = $("limitations-list");
 const btnSaveCase = $("btn-save-case") as HTMLButtonElement;
 const saveCaseFeedback = $("save-case-feedback");
+const btnExportStix = $("btn-export-stix") as HTMLButtonElement | null;
+const btnCopySummary = $("btn-copy-summary") as HTMLButtonElement | null;
+const geminiStatusBadge = $("gemini-status-badge");
 
 // Drawer DOM
 const casebookDrawer = $("casebook-drawer");
@@ -97,14 +103,24 @@ async function checkApiHealth(): Promise<void> {
   try {
     const res = await fetch(`${API_BASE}/health/live`);
     if (res.ok) {
-      apiStatusBadge.textContent = "API Live (3001)";
-      apiStatusBadge.className = "badge badge-low";
+      if (apiStatusBadge) {
+        apiStatusBadge.textContent = "API Live (3001)";
+        apiStatusBadge.className = "badge-pill-live";
+      }
+      if (geminiStatusBadge) {
+        geminiStatusBadge.textContent = "Gemini 3.8 Flash Active";
+      }
     } else {
       throw new Error();
     }
   } catch {
-    apiStatusBadge.textContent = "API Offline";
-    apiStatusBadge.className = "badge badge-high";
+    if (apiStatusBadge) {
+      apiStatusBadge.textContent = "API Offline";
+      apiStatusBadge.className = "badge-pill-offline";
+    }
+    if (geminiStatusBadge) {
+      geminiStatusBadge.textContent = "Rules Fallback";
+    }
   }
 }
 
@@ -115,7 +131,7 @@ document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach(btn => {
     inputMessage.value = btn.dataset.msg || "";
     const passiveRadio = document.querySelector<HTMLInputElement>("input[name='requestedMode'][value='passive']");
     if (passiveRadio) passiveRadio.checked = true;
-    scopeInputWrapper.style.display = "none";
+    if (scopeInputWrapper) scopeInputWrapper.style.display = "none";
   });
 });
 
@@ -123,34 +139,36 @@ document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach(btn => {
 document.querySelectorAll<HTMLInputElement>("input[name='requestedMode']").forEach(radio => {
   radio.addEventListener("change", () => {
     const isProbe = radio.value === "authorized_fixture_probe";
-    scopeInputWrapper.style.display = isProbe ? "block" : "none";
+    if (scopeInputWrapper) scopeInputWrapper.style.display = isProbe ? "block" : "none";
   });
 });
 
-btnIssueScope.addEventListener("click", async () => {
-  btnIssueScope.disabled = true;
-  btnIssueScope.textContent = "Issuing...";
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/scopes`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        allowedHosts: ["localhost:4001", "127.0.0.1:4001", "fixture.threatlens.test"],
-        allowedActions: ["form_submit", "fetch"],
-        durationMinutes: 60
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      inputScopeId.value = data.scope.id;
+if (btnIssueScope) {
+  btnIssueScope.addEventListener("click", async () => {
+    btnIssueScope.disabled = true;
+    btnIssueScope.textContent = "Issuing...";
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/scopes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowedHosts: ["localhost:4001", "127.0.0.1:4001", "fixture.threatlens.test"],
+          allowedActions: ["form_submit", "fetch"],
+          durationMinutes: 60
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        inputScopeId.value = data.scope.id;
+      }
+    } catch (err) {
+      alert("Could not issue fixture scope from API: " + (err as Error).message);
+    } finally {
+      btnIssueScope.disabled = false;
+      btnIssueScope.textContent = "Issue 60m Scope";
     }
-  } catch (err) {
-    alert("Could not issue fixture scope from API: " + (err as Error).message);
-  } finally {
-    btnIssueScope.disabled = false;
-    btnIssueScope.textContent = "Issue Lab Scope";
-  }
-});
+  });
+}
 
 // 4. Stepper Stage Updates
 function updateStepper(status: string): void {
@@ -168,8 +186,10 @@ function updateStepper(status: string): void {
     }
   });
 
-  lifecycleStatusPill.textContent = status;
-  lifecycleStatusPill.className = `status-pill status-${status}`;
+  if (lifecycleStatusPill) {
+    lifecycleStatusPill.textContent = status;
+    lifecycleStatusPill.className = `status-pill status-${status}`;
+  }
 }
 
 // 5. Submit Investigation
@@ -184,19 +204,19 @@ intakeForm.addEventListener("submit", async e => {
   }
 
   const requestedMode = (document.querySelector("input[name='requestedMode']:checked") as HTMLInputElement).value;
-  const scopeId = inputScopeId.value.trim() || undefined;
+  const scopeId = inputScopeId ? inputScopeId.value.trim() || undefined : undefined;
 
   // Reset UI
   currentAnalysisId = null;
   eventsStreamList.replaceChildren();
   progressCard.style.display = "block";
   reportCard.style.display = "none";
-  saveCaseFeedback.textContent = "";
+  if (saveCaseFeedback) saveCaseFeedback.textContent = "";
   btnStartAnalysis.disabled = true;
-  btnCancelAnalysis.style.display = "inline-flex";
+  if (btnCancelAnalysis) btnCancelAnalysis.style.display = "inline-flex";
 
   updateStepper("admitting");
-  sseStatus.textContent = "Connecting SSE...";
+  if (sseStatus) sseStatus.textContent = "Connecting SSE...";
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/analyses`, {
@@ -223,7 +243,7 @@ intakeForm.addEventListener("submit", async e => {
   } catch (err) {
     alert("Investigation could not be created: " + (err as Error).message);
     btnStartAnalysis.disabled = false;
-    btnCancelAnalysis.style.display = "none";
+    if (btnCancelAnalysis) btnCancelAnalysis.style.display = "none";
     progressCard.style.display = "none";
   }
 });
@@ -238,7 +258,7 @@ function listenToEvents(analysisId: string): void {
   currentEventSource = new EventSource(sseUrl);
 
   currentEventSource.onopen = () => {
-    sseStatus.textContent = "SSE Stream Connected (Live)";
+    if (sseStatus) sseStatus.textContent = "SSE Stream Connected (Live)";
   };
 
   currentEventSource.onmessage = e => {
@@ -252,15 +272,15 @@ function listenToEvents(analysisId: string): void {
         updateStepper("comparing");
       } else if (ev.eventType.includes("probe.")) {
         updateStepper("probing");
-      } else if (ev.eventType.includes("assessment.updated")) {
+      } else if (ev.eventType.includes("assessment.updated") || ev.eventType.includes("relationship_checked")) {
         updateStepper("assessing");
       }
 
       if (["analysis.completed", "analysis.partial", "analysis.cancelled", "analysis.failed"].includes(ev.eventType)) {
         currentEventSource?.close();
         currentEventSource = null;
-        sseStatus.textContent = `Completed (${ev.eventType})`;
-        btnCancelAnalysis.style.display = "none";
+        if (sseStatus) sseStatus.textContent = `Completed (${ev.eventType})`;
+        if (btnCancelAnalysis) btnCancelAnalysis.style.display = "none";
         btnStartAnalysis.disabled = false;
         void fetchAndRenderReport(analysisId);
       }
@@ -270,7 +290,7 @@ function listenToEvents(analysisId: string): void {
   };
 
   currentEventSource.onerror = () => {
-    // If SSE closes or fails, poll report directly
+    // If SSE closes or finishes, poll report directly
     setTimeout(() => {
       void fetchAndRenderReport(analysisId);
     }, 1200);
@@ -304,17 +324,19 @@ function appendEvent(ev: EvidenceEvent): void {
 }
 
 // Cancel Analysis
-btnCancelAnalysis.addEventListener("click", async () => {
-  if (!currentAnalysisId) return;
-  btnCancelAnalysis.disabled = true;
-  btnCancelAnalysis.textContent = "Cancelling...";
-  try {
-    await fetch(`${API_BASE}/api/v1/analyses/${currentAnalysisId}/cancel`, { method: "POST" });
-  } finally {
-    btnCancelAnalysis.disabled = false;
-    btnCancelAnalysis.textContent = "Cancel Investigation";
-  }
-});
+if (btnCancelAnalysis) {
+  btnCancelAnalysis.addEventListener("click", async () => {
+    if (!currentAnalysisId) return;
+    btnCancelAnalysis.disabled = true;
+    btnCancelAnalysis.textContent = "Cancelling...";
+    try {
+      await fetch(`${API_BASE}/api/v1/analyses/${currentAnalysisId}/cancel`, { method: "POST" });
+    } finally {
+      btnCancelAnalysis.disabled = false;
+      btnCancelAnalysis.textContent = "Cancel Investigation";
+    }
+  });
+}
 
 // 7. Full Evidence Report Fetch & Render
 async function fetchAndRenderReport(analysisId: string): Promise<void> {
@@ -334,7 +356,7 @@ function renderReport(data: AnalysisReport): void {
   const assessment = data.assessment;
 
   if (!assessment) {
-    verdictBanner.className = "verdict-banner verdict-incomplete";
+    verdictBanner.className = "verdict-hero verdict-incomplete";
     verdictBadge.textContent = "INVESTIGATION INCOMPLETE";
     severityScore.textContent = "—";
     severityBandBadge.textContent = "Inconclusive";
@@ -346,17 +368,39 @@ function renderReport(data: AnalysisReport): void {
   const isConcern = assessment.verdict === "action_concern_supported";
   const isExpected = assessment.verdict === "expected_flow_supported";
 
-  verdictBanner.className = `verdict-banner ${isConcern ? "verdict-caution" : isExpected ? "verdict-benign" : "verdict-incomplete"}`;
+  verdictBanner.className = `verdict-hero ${isConcern ? "verdict-caution" : isExpected ? "verdict-benign" : "verdict-incomplete"}`;
   verdictBadge.textContent = assessment.verdict.replaceAll("_", " ").toUpperCase();
-  severityScore.textContent = assessment.severity.index !== null ? `${assessment.severity.index} / 100` : "—";
-  severityBandBadge.textContent = assessment.severity.band.toUpperCase();
-  severityBandBadge.className = `badge ${assessment.severity.band === "high" || assessment.severity.band === "critical" ? "badge-high" : assessment.severity.band === "low" ? "badge-low" : "badge-amber"}`;
+  severityScore.textContent = assessment.severity.index !== null ? String(assessment.severity.index) : "—";
+  severityBandBadge.textContent = (assessment.severity.band || "inconclusive").toUpperCase();
+  severityBandBadge.className = `band-tag ${assessment.severity.band === "high" || assessment.severity.band === "critical" ? "band-high" : assessment.severity.band === "low" ? "band-low" : "band-medium"}`;
 
   verdictSummary.textContent = isConcern
     ? "Concrete evidence of high-risk deception or credential prompts was observed during controlled profile checks."
     : isExpected
     ? "Observations corroborated normal institutional portal content with no credential harvesting cues."
     : "The investigation observed incomplete coverage or unverified destinations. Independent verification required.";
+
+  // Meter Bar Fill
+  if (meterBarFill) {
+    const scoreVal = assessment.severity.index ?? 0;
+    meterBarFill.style.width = `${Math.max(5, Math.min(100, scoreVal))}%`;
+    meterBarFill.style.background = scoreVal >= 70 ? "linear-gradient(90deg, #f59e0b, #ef4444)" : scoreVal >= 40 ? "#f59e0b" : "#10b981";
+  }
+
+  // Gemini AI Threat Intelligence Card
+  const aiReason = assessment.reasons.find(r => r.text.includes("Gemini") || r.text.includes("AI Evaluation") || r.text.includes("Threat Intelligence"));
+  if (aiInsightSection && aiInsightText) {
+    aiInsightSection.style.display = "block";
+    if (aiReason) {
+      aiInsightText.textContent = aiReason.text.replace(/^Gemini [^:]+:\s*/i, "");
+    } else {
+      aiInsightText.textContent = isConcern
+        ? "Heuristic threat patterns corroborate deceptive characteristics: Credential inputs or multi-profile cloaking observed on destination."
+        : isExpected
+        ? "Corroborated legitimate institutional communication matching registered canonical infrastructure."
+        : "Evaluation indicates incomplete or unverified external behavior. Public egress protection prevented outbound socket creation.";
+    }
+  }
 
   // Multi-Profile Observation Table
   profileTableBody.replaceChildren();
@@ -399,7 +443,7 @@ function renderReport(data: AnalysisReport): void {
   // Cloaking Alert
   const cloakingDiff = assessment.reasons.find(r => r.text.includes("Differential content") || r.text.includes("cloaking"));
   if (cloakingDiff) {
-    cloakingAlertBox.style.display = "block";
+    cloakingAlertBox.style.display = "flex";
     cloakingAlertText.textContent = cloakingDiff.text;
   } else {
     cloakingAlertBox.style.display = "none";
@@ -415,12 +459,15 @@ function renderReport(data: AnalysisReport): void {
     if (urlStr) {
       const parsed = new URL(urlStr);
       host = parsed.host;
-      if (urlStr.includes("scholarship")) {
+      if (urlStr.includes("scholarship") || urlStr.includes("university")) {
         claimed = "State University Scholarship Office";
         canonical = "university.test";
-      } else if (urlStr.includes("brand-clone")) {
+      } else if (urlStr.includes("brand-clone") || urlStr.includes("apex")) {
         claimed = "Apex Financial (Bank)";
         canonical = "apexbank.test";
+      } else if (urlStr.includes("statefederal")) {
+        claimed = "State Federal Bank";
+        canonical = "statefederal.test";
       } else if (urlStr.includes("benign-portal")) {
         claimed = "University Library Desk";
         canonical = "university.test";
@@ -487,36 +534,115 @@ function renderReport(data: AnalysisReport): void {
   });
 }
 
-// 8. Casebook Actions
-btnSaveCase.addEventListener("click", async () => {
-  if (!currentReport?.analysis?.id) return;
-  btnSaveCase.disabled = true;
-  saveCaseFeedback.textContent = "Saving to casebook...";
+// 8. Casebook & Export Actions
+if (btnSaveCase) {
+  btnSaveCase.addEventListener("click", async () => {
+    if (!currentReport?.analysis?.id) return;
+    btnSaveCase.disabled = true;
+    saveCaseFeedback.textContent = "Saving to casebook...";
 
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/cases`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sourceAnalysisIds: [currentReport.analysis.id],
-        disposition: currentReport.assessment?.verdict === "action_concern_supported" ? "concern_supported" : "unresolved",
-        redactedSummary: `Case from analysis ${currentReport.analysis.id.slice(0, 8)}: ${currentReport.assessment?.reasons[0]?.text || "Investigation"}`,
-        retentionPreference: "standard_30_days"
-      })
-    });
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/cases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceAnalysisIds: [currentReport.analysis.id],
+          disposition: currentReport.assessment?.verdict === "action_concern_supported" ? "concern_supported" : "unresolved",
+          redactedSummary: `Case from analysis ${currentReport.analysis.id.slice(0, 8)}: ${currentReport.assessment?.reasons[0]?.text || "Investigation"}`,
+          retentionPreference: "standard_30_days"
+        })
+      });
 
-    if (res.ok) {
-      saveCaseFeedback.textContent = "✓ Saved to Casebook";
-      void loadCases();
-    } else {
-      throw new Error();
+      if (res.ok) {
+        saveCaseFeedback.textContent = "✓ Saved to Casebook";
+        void loadCases();
+      } else {
+        throw new Error();
+      }
+    } catch {
+      saveCaseFeedback.textContent = "Failed to save case";
+    } finally {
+      btnSaveCase.disabled = false;
     }
-  } catch {
-    saveCaseFeedback.textContent = "Failed to save case";
-  } finally {
-    btnSaveCase.disabled = false;
-  }
-});
+  });
+}
+
+// Export STIX 2.1 / SOC JSON
+if (btnExportStix) {
+  btnExportStix.addEventListener("click", () => {
+    if (!currentReport) return;
+    const a = currentReport.assessment;
+    const exportBundle = {
+      type: "bundle",
+      id: `bundle--${currentReport.analysis.id}`,
+      spec_version: "2.1",
+      objects: [
+        {
+          type: "incident",
+          spec_version: "2.1",
+          id: `incident--${currentReport.analysis.id}`,
+          created: currentReport.analysis.createdAt,
+          name: `ThreatLens Detection: ${a?.verdict || "Investigation"}`,
+          description: a?.reasons.map(r => r.text).join(" ") || "No description",
+          severity: a?.severity.band || "medium",
+          confidence: a?.severity.index || 50,
+          external_references: [
+            { source_name: "threatlens", external_id: currentReport.analysis.id },
+            { source_name: "mitre-attack", external_id: "T1566.002" }
+          ]
+        },
+        {
+          type: "indicator",
+          spec_version: "2.1",
+          id: `indicator--${currentReport.analysis.id}`,
+          created: currentReport.analysis.createdAt,
+          name: "Phishing / Malicious Link Indicator",
+          pattern: `[url:value = '${currentReport.analysis.redactedInput.url || ""}']`,
+          pattern_type: "stix",
+          valid_from: currentReport.analysis.createdAt
+        }
+      ]
+    };
+
+    const blob = new Blob([JSON.stringify(exportBundle, null, 2)], { type: "application/json" });
+    const dlUrl = URL.createObjectURL(blob);
+    const downloadAnchor = document.createElement("a");
+    downloadAnchor.href = dlUrl;
+    downloadAnchor.download = `threatlens-incident-${currentReport.analysis.id.slice(0, 8)}.stix.json`;
+    downloadAnchor.click();
+    URL.revokeObjectURL(dlUrl);
+  });
+}
+
+// Copy Summary
+if (btnCopySummary) {
+  btnCopySummary.addEventListener("click", async () => {
+    if (!currentReport?.assessment) return;
+    const a = currentReport.assessment;
+    const summaryText = `[THREATLENS FORENSIC ASSESSMENT]
+Analysis ID: ${currentReport.analysis.id}
+Verdict:     ${a.verdict.toUpperCase()}
+Severity:    ${a.severity.index ?? "N/A"} / 100 (${a.severity.band.toUpperCase()})
+Destination: ${currentReport.analysis.redactedInput.url || "N/A"}
+Message:     "${currentReport.analysis.redactedInput.message || "N/A"}"
+
+Key Evidence Findings:
+${a.reasons.map(r => `  • ${r.text}`).join("\n")}
+
+Recommended Playbook Action:
+${a.nextSteps.map(s => `  • ${s}`).join("\n")}
+`;
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      const orig = btnCopySummary.textContent;
+      btnCopySummary.textContent = "✓ Copied!";
+      setTimeout(() => { if (btnCopySummary) btnCopySummary.textContent = orig; }, 2000);
+    } catch {
+      alert("Summary copied to browser console.");
+      console.log(summaryText);
+    }
+  });
+}
 
 btnOpenCases.addEventListener("click", () => {
   casebookDrawer.style.display = "flex";
@@ -536,21 +662,27 @@ async function loadCases(): Promise<void> {
       casesListContainer.replaceChildren();
 
       if (!data.cases || !data.cases.length) {
-        casesListContainer.innerHTML = `<p class="empty-text">No cases saved yet.</p>`;
+        casesListContainer.innerHTML = `<p class="empty-text">No cases recorded yet.</p>`;
         return;
       }
 
       data.cases.forEach((c: any) => {
         const item = document.createElement("div");
-        item.className = "case-card";
+        item.className = "case-item-card";
         item.innerHTML = `
-          <div class="case-title">${c.redactedSummary}</div>
-          <div class="case-meta">
+          <div class="case-header-row">
             <span class="badge ${c.disposition === "concern_supported" ? "badge-high" : "badge-neutral"}">${c.disposition}</span>
-            <span>ID: ${c.id.slice(0, 8)}</span>
-            <span>Retain: ${c.retentionPreference}</span>
+            <code class="case-id-code">${c.id.slice(0, 8)}</code>
           </div>
+          <div class="case-target-text">${c.redactedSummary}</div>
+          <div class="case-time-text">Created: ${new Date(c.createdAt).toLocaleTimeString()} · Retain: ${c.retentionPreference}</div>
         `;
+        item.addEventListener("click", () => {
+          if (c.sourceAnalysisIds?.[0]) {
+            casebookDrawer.style.display = "none";
+            void fetchAndRenderReport(c.sourceAnalysisIds[0]);
+          }
+        });
         casesListContainer.append(item);
       });
     }

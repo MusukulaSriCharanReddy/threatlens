@@ -3,59 +3,71 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens Message Inspector</title>
+  <title>ThreatLens Copilot — In-Context Message Security</title>
   <link rel="stylesheet" href="sidepanel.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="dark-theme">
   <div class="panel-container">
     <!-- Top Header -->
     <header class="panel-header">
       <div class="brand">
-        <span class="brand-name">ThreatLens</span>
-        <span class="brand-tag">In-Context</span>
+        <div class="logo-box">
+          <span class="logo-shield">🛡️</span>
+          <span class="active-dot"></span>
+        </div>
+        <div>
+          <div class="brand-title">ThreatLens</div>
+          <div class="brand-sub">In-Context Threat Copilot</div>
+        </div>
       </div>
       <div class="header-actions">
-        <button id="btn-toggle-pause" class="icon-btn" title="Pause / Resume Scanning" style="display: none;">
-          <span id="pause-status-indicator" class="status-pill active">Active</span>
+        <button id="btn-toggle-pause" class="status-btn" title="Click to Pause / Resume Scanning" style="display: none;">
+          <span id="pause-status-indicator" class="status-pill active">● ACTIVE</span>
         </button>
-        <button id="btn-open-settings" class="icon-btn" title="Settings & Privacy">⚙️</button>
+        <button id="btn-open-settings" class="icon-btn" title="Privacy Controls & Settings">⚙️</button>
       </div>
     </header>
 
     <!-- View 1: Mandatory Privacy Disclosure & Affirmative Consent -->
     <section id="view-consent" class="view-section">
       <div class="card disclosure-card">
-        <h2>In-Context Protection</h2>
-        <p class="subtitle">
-          ThreatLens evaluates visible messages directly inside webmail and chat tabs so you can spot deceptive links before clicking.
-        </p>
+        <div class="disclosure-header">
+          <span class="shield-badge">🔒 ZERO-TELEMETRY LOCAL PASS</span>
+          <h2>In-Context Protection</h2>
+          <p class="subtitle">
+            ThreatLens evaluates visible messages and links directly inside your browser so you can spot deceptive attacks before clicking.
+          </p>
+        </div>
 
         <div class="privacy-checklist">
           <div class="check-item">
-            <span class="check-icon">🔒</span>
+            <span class="check-icon">⚡</span>
             <div>
-              <strong>100% On-Device Initial Pass</strong>
-              <p>Message text and candidate links are evaluated locally in your browser first.</p>
+              <strong>100% On-Device Initial Scan</strong>
+              <p>Message text and candidate links are evaluated strictly in your browser. Nothing leaves your machine without your action.</p>
             </div>
           </div>
           <div class="check-item">
             <span class="check-icon">👁️</span>
             <div>
               <strong>Visible Messages Only</strong>
-              <p>Only messages currently visible on screen are inspected. Never crawls background mailboxes, hidden history, or cookies.</p>
+              <p>Only messages currently visible in the active tab are inspected. ThreatLens never reads hidden mailboxes or chat history.</p>
             </div>
           </div>
           <div class="check-item">
             <span class="check-icon">🛡️</span>
             <div>
-              <strong>Strict Backend Handoff</strong>
-              <p>Clicking "Investigate" transmits only the selected excerpt and destination link. No entire page or private chat history is sent.</p>
+              <strong>Controlled Sandbox Escalation</strong>
+              <p>Clicking "Investigate" transmits only the selected excerpt and destination link to the local egress-isolated sandbox.</p>
             </div>
           </div>
         </div>
 
         <div class="consent-action">
-          <button id="btn-grant-consent" class="primary-btn">Enable Protection</button>
+          <button id="btn-grant-consent" class="primary-btn btn-glow">Enable Threat Protection</button>
           <p class="footnote">You can pause scanning or revoke access at any time from Settings.</p>
         </div>
       </div>
@@ -66,30 +78,40 @@
       <!-- Active Site Banner -->
       <div class="active-site-bar">
         <div class="site-info">
-          <span id="site-adapter-badge" class="badge">Checking page...</span>
+          <span class="scanner-icon">📡</span>
+          <span id="site-adapter-badge" class="badge">Scanning active tab...</span>
         </div>
-        <button id="btn-refresh-scan" class="text-btn">Refresh Scan</button>
+        <button id="btn-refresh-scan" class="refresh-btn" title="Rescan visible elements">
+          <span>↻ Refresh</span>
+        </button>
       </div>
 
       <!-- Investigation Live Status Card (when active) -->
       <div id="investigation-status-card" class="card investigation-card" style="display: none;">
-        <div class="card-header">
-          <span class="card-title">ThreatLens Deep Sandbox</span>
-          <span id="inv-status-pill" class="status-pill">queued</span>
+        <div class="inv-header">
+          <div class="inv-title-row">
+            <span class="radar-dot"></span>
+            <span class="card-title">Deep Sandbox Telemetry</span>
+          </div>
+          <span id="inv-status-pill" class="status-pill status-queued">QUEUED</span>
         </div>
-        <p id="inv-message-text" class="inv-summary"></p>
-        <div class="inv-details">
-          <div>Analysis ID: <code id="inv-id"></code></div>
+        <p id="inv-message-text" class="inv-summary">Submitting selected candidate link to egress-isolated sandbox...</p>
+        <div class="inv-meta">
+          <span>Analysis ID:</span>
+          <code id="inv-id"></code>
         </div>
-        <button id="btn-open-web-report" class="primary-btn" style="display: none; margin-top: 8px; width: 100%;">Open full evidence in ThreatLens Web</button>
-        <button id="btn-dismiss-inv" class="secondary-btn" style="margin-top: 6px; width: 100%;">Close</button>
+        <button id="btn-open-web-report" class="primary-btn btn-web-report" style="display: none;">
+          <span>🌐 Open Evidence in ThreatLens Web</span>
+        </button>
+        <button id="btn-dismiss-inv" class="dismiss-btn">Dismiss</button>
       </div>
 
       <!-- Messages Stream List -->
       <div id="messages-container" class="messages-list">
         <div class="empty-state">
+          <div class="empty-icon">🛡️</div>
           <p>No supported messages visible on this page.</p>
-          <span class="hint">Open the synthetic inbox fixture to see live detection.</span>
+          <span class="hint">Open a supported webpage or test fixture to see real-time in-context inspection.</span>
         </div>
       </div>
     </section>
@@ -99,17 +121,20 @@
       <div class="card settings-card">
         <div class="card-header">
           <h2>Privacy & Site Controls</h2>
-          <button id="btn-close-settings" class="text-btn">← Back</button>
+          <button id="btn-close-settings" class="close-text-btn">← Back</button>
         </div>
 
         <div class="setting-group">
-          <h3>Scanning Status</h3>
+          <h3>Scanning Master Switch</h3>
           <div class="setting-row">
             <div>
-              <strong>In-Context Scanning</strong>
+              <strong>In-Context Protection</strong>
               <p>Evaluate visible messages on active supported tabs</p>
             </div>
-            <input type="checkbox" id="toggle-scanning-active" checked />
+            <label class="switch">
+              <input type="checkbox" id="toggle-scanning-active" checked />
+              <span class="slider"></span>
+            </label>
           </div>
         </div>
 
@@ -117,30 +142,49 @@
           <h3>Supported Adapters</h3>
           <div class="setting-row">
             <div>
-              <strong>Synthetic Test Fixtures</strong>
-              <p>Team-owned local inbox and chat fixtures</p>
+              <strong>Universal Web Pages</strong>
+              <p>Inspect visible links and alerts on all websites</p>
             </div>
-            <input type="checkbox" id="toggle-adapter-synthetic" checked />
+            <label class="switch">
+              <input type="checkbox" id="toggle-adapter-generic" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Synthetic Test Fixtures</strong>
+              <p>ThreatLens local laboratory and chat fixtures</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-adapter-synthetic" checked />
+              <span class="slider"></span>
+            </label>
           </div>
           <div class="setting-row">
             <div>
               <strong>Gmail Web (Prototype)</strong>
               <p>mail.google.com open message reading</p>
             </div>
-            <input type="checkbox" id="toggle-adapter-gmail" />
+            <label class="switch">
+              <input type="checkbox" id="toggle-adapter-gmail" />
+              <span class="slider"></span>
+            </label>
           </div>
           <div class="setting-row">
             <div>
               <strong>WhatsApp Web (Prototype)</strong>
               <p>web.whatsapp.com visible bubbles</p>
             </div>
-            <input type="checkbox" id="toggle-adapter-whatsapp" />
+            <label class="switch">
+              <input type="checkbox" id="toggle-adapter-whatsapp" />
+              <span class="slider"></span>
+            </label>
           </div>
         </div>
 
         <div class="setting-group danger-zone">
-          <h3>Revoke Access</h3>
-          <p class="footnote">Immediately stops all scanning and resets consent.</p>
+          <h3>Zero-Trust Reset</h3>
+          <p class="footnote">Immediately stops all scanning, unregisters content scripts, and resets consent.</p>
           <button id="btn-revoke-consent" class="danger-btn">Revoke Permissions & Stop</button>
         </div>
       </div>

@@ -60,7 +60,13 @@ export async function updateSettings(partial: Partial<ExtensionSettings>): Promi
 export async function grantConsent(): Promise<ExtensionSettings> {
   return updateSettings({
     consentGranted: true,
-    scanningEnabled: true
+    scanningEnabled: true,
+    enabledSites: {
+      "synthetic-fixture": true,
+      "gmail-web": false,
+      "whatsapp-web": false,
+      "generic-web": true
+    }
   });
 }
 
@@ -74,7 +80,8 @@ export async function revokeConsent(): Promise<ExtensionSettings> {
     enabledSites: {
       "synthetic-fixture": false,
       "gmail-web": false,
-      "whatsapp-web": false
+      "whatsapp-web": false,
+      "generic-web": false
     }
   });
 }

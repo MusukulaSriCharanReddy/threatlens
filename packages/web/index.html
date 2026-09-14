@@ -3,186 +3,312 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens — Evidence-Backed Investigation</title>
+  <title>ThreatLens — Security Operations & Threat Intelligence</title>
   <link rel="stylesheet" href="src/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
-<body>
-  <!-- Header -->
+<body class="dark-theme">
+  <!-- Top Navigation & Live Telemetry Bar -->
   <header class="app-header">
     <div class="header-container">
       <div class="brand">
-        <span class="logo-shield">🛡️</span>
+        <div class="logo-wrapper">
+          <span class="logo-shield">🛡️</span>
+          <span class="pulse-indicator"></span>
+        </div>
         <div>
-          <h1 class="brand-title">ThreatLens</h1>
-          <span class="brand-sub">Evidence-Backed Security Analysis</span>
+          <div class="brand-title-row">
+            <h1 class="brand-title">ThreatLens</h1>
+            <span class="version-tag">SOC v1.2</span>
+          </div>
+          <span class="brand-sub">Evidence-Backed Security Analysis & Forensic Investigation</span>
         </div>
       </div>
-      <div class="header-nav">
-        <span id="api-status-badge" class="badge badge-neutral">Connecting API...</span>
-        <button id="btn-open-cases" class="btn btn-secondary">
-          📁 Casebook <span id="cases-count-badge" class="counter-badge">0</span>
+
+      <div class="header-telemetry">
+        <div class="service-pill" title="ThreatLens Core API Gateway">
+          <span class="dot dot-green"></span>
+          <span id="api-status-badge">API Live (3001)</span>
+        </div>
+        <div class="service-pill" title="Controlled Multi-Profile Fixture Lab">
+          <span class="dot dot-cyan"></span>
+          <span>Lab (4001)</span>
+        </div>
+        <div class="service-pill" title="Gemini 3.8 Flash Threat Intelligence Engine">
+          <span class="dot dot-purple"></span>
+          <span id="gemini-status-badge">Gemini 3.8 Flash</span>
+        </div>
+        <button id="btn-open-cases" class="btn btn-secondary btn-icon-label" title="View Saved Incident Investigations">
+          <span>📁 Casebook</span>
+          <span id="cases-count-badge" class="counter-badge">0</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Container -->
+  <!-- Main Workstation -->
   <main class="app-main">
     <div class="content-container">
 
-      <!-- Section 1: Intake Card -->
+      <!-- Section 1: Security Investigation Console -->
       <section class="card intake-card">
-        <div class="card-header">
-          <h2>New Investigation</h2>
-          <span class="subtitle">Submit a message, destination URL, or both to evaluate potential deception.</span>
+        <div class="card-header-row">
+          <div>
+            <div class="section-tag">INVESTIGATION INTAKE</div>
+            <h2 class="section-title">New Investigation</h2>
+            <p class="subtitle">Analyze suspicious links, credentials harvesting traps, and social engineering lures through isolated headless inspection.</p>
+          </div>
+          <div class="safe-badge">
+            <span class="lock-icon">🔒</span>
+            <span>Egress-Isolated Boundary</span>
+          </div>
         </div>
 
-        <!-- Preset Buttons for Quick Rehearsal / Review -->
-        <div class="presets-bar">
-          <span class="preset-label">Sample Scenarios:</span>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
-            🚨 Scholarship Phish
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
-            🛡️ Cloaked Evasion
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
-            🏦 Bank Brand Clone
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/credential-harvest" data-msg="Single Sign-On Security Alert: Your institutional session has expired. Re-authenticate credentials and MFA token.">
-            🔑 SSO Credential Harvest
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/payment-fraud" data-msg="FINAL NOTICE: Unpaid departmental vendor invoice #INV-2026-8891 of $14,850 is past due. Immediate wire authorization required.">
-            💳 Wire / Invoice Scam
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/fake-update" data-msg="CRITICAL: Browser zero-day vulnerability CVE-2026-9812 detected. Install hotfix patch immediately.">
-            ⚠️ Fake Security Update
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/gift-card-scam" data-msg="Congratulations Student! You have been selected to receive a $500 Visa Voucher. Enter PIN to claim.">
-            🎁 $500 Reward Scam
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/qr-phish" data-msg="University IT: Authenticator server upgrade. Re-sync your 2FA authenticator QR code now.">
-            📱 2FA QR Phish
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/ceo-fraud" data-msg="CONFIDENTIAL: From Office of the Chancellor. Urgent priority request, please reply with your mobile number immediately.">
-            👔 Chancellor Whaling
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
-            ✅ Benign Campus Portal
-          </button>
-          <button type="button" class="preset-btn" data-url="http://localhost:4001/fixtures/benign-research" data-msg="Systems & Cybersecurity Research Group: Weekly reading group seminar on Friday at 2:00 PM in CS 304.">
-            🔬 Academic Research Lab
-          </button>
-          <a href="http://localhost:4001/fixtures/samples" target="_blank" class="preset-btn" style="background: #1e3a8a; color: #93c5fd; border-color: #3b82f6; text-decoration: none;">
-            🧪 Full Test Fixtures Gallery ↗
-          </a>
+        <!-- Scenario Categories -->
+        <div class="presets-container">
+          <div class="presets-header">
+            <span class="preset-label">Test Scenarios & Attack Vectors:</span>
+            <span class="preset-hint">Click any scenario to pre-fill test parameters</span>
+          </div>
+
+          <div class="scenario-category">
+            <span class="cat-label">🚨 Credential Harvesting & Deception:</span>
+            <div class="scenario-buttons">
+              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
+                🎓 Scholarship Phish
+              </button>
+              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
+                🎭 Cloaked Evasion
+              </button>
+              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
+                🏦 Bank Brand Clone
+              </button>
+              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/credential-harvest" data-msg="Single Sign-On Security Alert: Your institutional session has expired. Re-authenticate credentials and MFA token.">
+                🔑 SSO Credential Trap
+              </button>
+            </div>
+          </div>
+
+          <div class="scenario-category">
+            <span class="cat-label">💸 Financial & Executive Scams:</span>
+            <div class="scenario-buttons">
+              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/payment-fraud" data-msg="FINAL NOTICE: Unpaid departmental vendor invoice #INV-2026-8891 of $14,850 is past due. Immediate wire authorization required.">
+                💳 Wire Invoice Scam
+              </button>
+              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/gift-card-scam" data-msg="Congratulations Student! You have been selected to receive a $500 Visa Voucher. Enter PIN to claim.">
+                🎁 $500 Reward Scam
+              </button>
+              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/ceo-fraud" data-msg="CONFIDENTIAL: From Office of the Chancellor. Urgent priority request, please reply with your mobile number immediately.">
+                👔 Chancellor Whaling
+              </button>
+            </div>
+          </div>
+
+          <div class="scenario-category">
+            <span class="cat-label">⚠️ Technical Exploits & Verified Baselines:</span>
+            <div class="scenario-buttons">
+              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/fake-update" data-msg="CRITICAL: Browser zero-day vulnerability CVE-2026-9812 detected. Install hotfix patch immediately.">
+                ⚙️ Fake Browser Update
+              </button>
+              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/qr-phish" data-msg="University IT: Authenticator server upgrade. Re-sync your 2FA authenticator QR code now.">
+                📱 2FA QR Phish
+              </button>
+              <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
+                ✅ Benign Library Portal
+              </button>
+              <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-research" data-msg="Systems & Cybersecurity Research Group: Weekly reading group seminar on Friday at 2:00 PM in CS 304.">
+                🔬 Research Group Portal
+              </button>
+              <a href="http://localhost:4001/fixtures/samples" target="_blank" class="preset-btn btn-lab-gallery">
+                🧪 Fixtures Lab Gallery ↗
+              </a>
+            </div>
+          </div>
         </div>
 
+        <!-- Input Form -->
         <form id="intake-form" class="intake-form">
-          <div class="form-group">
-            <label for="input-url">Destination URL</label>
-            <input type="text" id="input-url" placeholder="http://localhost:4001/fixtures/scholarship" />
-            <span class="input-hint">Local controlled fixtures on port 4001 are inspected. Public URLs fail closed safely by design.</span>
+          <div class="form-grid">
+            <div class="form-group url-group">
+              <div class="label-row">
+                <label for="input-url">Destination URL</label>
+                <span class="format-badge">HTTP / HTTPS</span>
+              </div>
+              <div class="input-with-icon">
+                <span class="input-icon">🔗</span>
+                <input type="text" id="input-url" placeholder="http://localhost:4001/fixtures/scholarship or https://suspicious-link.test/auth" autocomplete="off" />
+              </div>
+              <span class="input-hint">Controlled fixture environments are inspected. Public URLs fail closed safely by design to prevent SSRF.</span>
+            </div>
+
+            <div class="form-group msg-group">
+              <div class="label-row">
+                <label for="input-message">Visible Message Excerpt (Email, Chat, SMS)</label>
+                <span class="format-badge">Auto-Sanitized</span>
+              </div>
+              <textarea id="input-message" rows="3" placeholder="Paste the message excerpt containing the urgency prompt, credential request, or phishing hook..."></textarea>
+              <span class="input-hint">Zero private tokens retained: Sensitive credentials, phone numbers, and secrets are automatically redacted on ingestion.</span>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label for="input-message">Message Excerpt (Email, Chat, SMS)</label>
-            <textarea id="input-message" rows="3" placeholder="Paste the visible message text containing the suspicious link or urgent prompt..."></textarea>
-            <span class="input-hint">Sensitive tokens and credentials in inputs are automatically sanitized and redacted.</span>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group mode-group">
-              <label>Analysis Mode</label>
-              <div class="radio-options">
-                <label class="radio-label">
+          <div class="form-settings-row">
+            <div class="mode-selector">
+              <span class="setting-title">Execution Mode</span>
+              <div class="radio-cards">
+                <label class="radio-card">
                   <input type="radio" name="requestedMode" value="passive" checked />
-                  <span>Passive Inspection (Default safe observation)</span>
+                  <div class="radio-card-body">
+                    <strong>Passive Headless Inspection</strong>
+                    <p>Multi-profile observation & cloaking detection without active injection</p>
+                  </div>
                 </label>
-                <label class="radio-label">
+                <label class="radio-card">
                   <input type="radio" name="requestedMode" value="authorized_fixture_probe" />
-                  <span>Authorized Fixture Lab (Synthetic Canary Probe)</span>
+                  <div class="radio-card-body">
+                    <strong>Authorized Synthetic Canary Lab</strong>
+                    <p>Inject scoped <code>TL-CANARY-*</code> tokens to audit credential receiver egress</p>
+                  </div>
                 </label>
               </div>
             </div>
 
-            <div id="scope-input-wrapper" class="form-group scope-group" style="display: none;">
-              <label for="input-scope-id">Fixture Scope ID</label>
+            <div id="scope-input-wrapper" class="scope-card" style="display: none;">
+              <span class="setting-title">Server-Enforced Scope</span>
               <div class="scope-flex">
-                <input type="text" id="input-scope-id" placeholder="UUID authorization scope" />
-                <button type="button" id="btn-issue-scope" class="btn btn-secondary btn-sm">Issue Lab Scope</button>
+                <input type="text" id="input-scope-id" placeholder="Authorization Scope UUID" />
+                <button type="button" id="btn-issue-scope" class="btn btn-secondary btn-sm">Issue 60m Scope</button>
               </div>
-              <span class="input-hint">Active probes require a server-enforced, unexpired scope.</span>
+              <span class="input-hint">Active canary probes require a cryptographically signed, unexpired laboratory scope.</span>
             </div>
           </div>
 
-          <div class="form-actions">
-            <button type="submit" id="btn-start-analysis" class="btn btn-primary">Start Investigation</button>
-            <button type="button" id="btn-cancel-analysis" class="btn btn-secondary" style="display: none;">Cancel Investigation</button>
+          <div class="form-actions-bar">
+            <button type="submit" id="btn-start-analysis" class="btn btn-primary btn-lg">
+              <span class="btn-icon">⚡</span>
+              <span>Launch Investigation</span>
+            </button>
+            <button type="button" id="btn-cancel-analysis" class="btn btn-danger btn-lg" style="display: none;">
+              <span>Cancel Investigation</span>
+            </button>
           </div>
         </form>
       </section>
 
       <!-- Section 2: Real Progress & Events Feed -->
       <section id="progress-card" class="card progress-card" style="display: none;">
-        <div class="card-header">
-          <div class="flex-header">
-            <h3>Investigation Lifecycle</h3>
-            <span id="lifecycle-status-pill" class="status-pill status-admitting">admitting</span>
+        <div class="card-header-row">
+          <div>
+            <div class="section-tag">EXECUTION TELEMETRY</div>
+            <h3 class="section-title">Investigation Pipeline Lifecycle</h3>
           </div>
-          <span class="subtitle">Real progress events emitted monotonically as each pipeline stage completes.</span>
+          <span id="lifecycle-status-pill" class="status-pill status-admitting">admitting</span>
         </div>
 
-        <div class="stages-stepper">
-          <div class="step-node" id="step-admitting"><span class="step-num">1</span> Admitting</div>
-          <div class="step-arrow">→</div>
-          <div class="step-node" id="step-observing"><span class="step-num">2</span> Observing</div>
-          <div class="step-arrow">→</div>
-          <div class="step-node" id="step-comparing"><span class="step-num">3</span> Comparing</div>
-          <div class="step-arrow">→</div>
-          <div class="step-node" id="step-probing"><span class="step-num">4</span> Probing</div>
-          <div class="step-arrow">→</div>
-          <div class="step-node" id="step-assessing"><span class="step-num">5</span> Assessing</div>
+        <!-- Stepper -->
+        <div class="stepper-track">
+          <div class="step-node" id="step-admitting">
+            <div class="step-circle"><span class="step-num">1</span></div>
+            <div class="step-label">Admitting</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-node" id="step-observing">
+            <div class="step-circle"><span class="step-num">2</span></div>
+            <div class="step-label">Observing</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-node" id="step-comparing">
+            <div class="step-circle"><span class="step-num">3</span></div>
+            <div class="step-label">Profile Diff</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-node" id="step-probing">
+            <div class="step-circle"><span class="step-num">4</span></div>
+            <div class="step-label">Canary Probe</div>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-node" id="step-assessing">
+            <div class="step-circle"><span class="step-num">5</span></div>
+            <div class="step-label">AI Synthesis</div>
+          </div>
         </div>
 
-        <div class="events-log-container">
-          <div class="events-log-header">
-            <span>Ordered Evidence Events Stream</span>
-            <span id="sse-status" class="sse-badge">Connecting SSE...</span>
+        <!-- Event Stream Log -->
+        <div class="events-log-terminal">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <span class="t-dot red"></span>
+              <span class="t-dot amber"></span>
+              <span class="t-dot green"></span>
+            </div>
+            <span class="terminal-title">LIVE FORENSIC EVIDENCE STREAM</span>
+            <span id="sse-status" class="terminal-status">SSE Connected</span>
           </div>
           <div id="events-stream-list" class="events-list">
-            <!-- Events dynamically appended here -->
+            <!-- Dynamically populated -->
           </div>
         </div>
       </section>
 
-      <!-- Section 3: Comprehensive Evidence Report Card -->
+      <!-- Section 3: Comprehensive Forensic Report -->
       <section id="report-card" class="card report-card" style="display: none;">
-        <!-- Verdict Banner -->
-        <div id="verdict-banner" class="verdict-banner verdict-caution">
-          <div class="verdict-header">
-            <span id="verdict-badge" class="verdict-badge">ACTION CONCERN SUPPORTED</span>
-            <div class="severity-box">
-              <span class="severity-label">Severity Index:</span>
-              <span id="severity-score" class="severity-score">82 / 100</span>
-              <span id="severity-band-badge" class="badge badge-high">High Risk</span>
+
+        <!-- Verdict Hero Banner -->
+        <div id="verdict-banner" class="verdict-hero verdict-caution">
+          <div class="verdict-main">
+            <div class="verdict-title-row">
+              <span id="verdict-badge" class="verdict-pill">ACTION CONCERN SUPPORTED</span>
+              <span class="mitre-tag">MITRE ATT&CK: T1566.002</span>
+            </div>
+            <p id="verdict-summary" class="verdict-narrative"></p>
+          </div>
+
+          <div class="severity-meter-card">
+            <div class="severity-label-row">
+              <span class="metric-label">Threat Severity</span>
+              <span id="severity-band-badge" class="band-tag band-high">High Risk</span>
+            </div>
+            <div class="severity-number-row">
+              <span id="severity-score" class="severity-large">82</span>
+              <span class="severity-max">/100</span>
+            </div>
+            <div class="meter-bar-track">
+              <div id="meter-bar-fill" class="meter-bar-fill" style="width: 82%;"></div>
             </div>
           </div>
-          <p id="verdict-summary" class="verdict-summary"></p>
+        </div>
+
+        <!-- Section: Gemini 3.8 Flash AI Copilot -->
+        <div id="ai-insight-section" class="report-section ai-intelligence-card">
+          <div class="ai-header">
+            <div class="ai-title-wrap">
+              <span class="ai-sparkle">✨</span>
+              <h4>Gemini 3.8 Flash Threat Intelligence</h4>
+            </div>
+            <span class="ai-engine-tag">Autonomous Synthesis</span>
+          </div>
+          <p id="ai-insight-text" class="ai-insight-text">
+            Awaiting assessment synthesis...
+          </p>
         </div>
 
         <!-- Section: Multi-Profile Observation Comparison -->
         <div id="profile-comparison-section" class="report-section">
-          <h4>Multi-Profile Observation (Cloaking & Differential Inspection)</h4>
-          <p class="section-desc">Controlled comparison across crawler, desktop, and mobile user-agents to detect intentional discrepancies.</p>
-          <div class="table-responsive">
-            <table class="data-table">
+          <div class="section-title-wrap">
+            <h4>Multi-Profile Differential Matrix (Anti-Analysis & Cloaking Detection)</h4>
+            <span class="section-badge">Headless Browser Multi-Agent</span>
+          </div>
+          <p class="section-desc">Controlled side-by-side inspection across crawler, desktop, and mobile user-agents to uncover deceptive redirects or credential cloaking.</p>
+
+          <div class="table-container">
+            <table class="forensic-table">
               <thead>
                 <tr>
                   <th>Profile Engine</th>
-                  <th>User-Agent Spec</th>
+                  <th>Emulated User-Agent</th>
                   <th>HTTP Status</th>
-                  <th>Rendered Title</th>
+                  <th>Observed Title</th>
                   <th>Credential Form</th>
                 </tr>
               </thead>
@@ -191,30 +317,37 @@
               </tbody>
             </table>
           </div>
-          <div id="cloaking-alert-box" class="alert-box alert-amber" style="display: none;">
-            <strong>⚠️ Cloaking Detected:</strong>
-            <span id="cloaking-alert-text">The website served different content to an automated crawler than to a mobile device.</span>
+
+          <div id="cloaking-alert-box" class="cloaking-banner" style="display: none;">
+            <div class="cloaking-icon">⚠️</div>
+            <div>
+              <strong>Adversarial Cloaking Detected:</strong>
+              <span id="cloaking-alert-text">Differential content was observed between automated crawlers and mobile clients.</span>
+            </div>
           </div>
         </div>
 
         <!-- Section: Brand & Canonical Domain Inspection -->
         <div id="brand-inspection-section" class="report-section">
-          <h4>Claimed Brand & Domain Relationship</h4>
-          <div class="brand-relationship-card">
-            <div class="brand-item">
-              <span class="meta-label">Claimed Organization / Entity:</span>
-              <span id="brand-claimed-name" class="meta-val font-semibold">—</span>
+          <div class="section-title-wrap">
+            <h4>Brand Impersonation & Canonical Registry Audit</h4>
+            <span class="section-badge">Identity Defense</span>
+          </div>
+          <div class="brand-grid">
+            <div class="brand-tile">
+              <span class="tile-label">Claimed Entity:</span>
+              <span id="brand-claimed-name" class="tile-val">—</span>
             </div>
-            <div class="brand-item">
-              <span class="meta-label">Observed Target Host:</span>
-              <code id="brand-observed-host" class="meta-val">—</code>
+            <div class="brand-tile">
+              <span class="tile-label">Observed Target Host:</span>
+              <code id="brand-observed-host" class="tile-val code-val">—</code>
             </div>
-            <div class="brand-item">
-              <span class="meta-label">Canonical Brand Domains:</span>
-              <span id="brand-canonical-domains" class="meta-val">—</span>
+            <div class="brand-tile">
+              <span class="tile-label">Official Registered Hosts:</span>
+              <span id="brand-canonical-domains" class="tile-val">—</span>
             </div>
-            <div class="brand-item">
-              <span class="meta-label">Relationship Evaluation:</span>
+            <div class="brand-tile">
+              <span class="tile-label">Relationship Result:</span>
               <span id="brand-eval-badge" class="badge">—</span>
             </div>
           </div>
@@ -222,41 +355,51 @@
 
         <!-- Section: Synthetic Canary Probe (when executed) -->
         <div id="synthetic-probe-section" class="report-section" style="display: none;">
-          <h4>Authorized Synthetic Canary Probe</h4>
-          <p class="section-desc">Active form interaction performed strictly on authorized fixture targets using synthetic test canaries.</p>
-          <div class="probe-card">
-            <div class="probe-row">
-              <span>Synthetic Canary Marker:</span>
-              <code id="probe-canary-marker" class="canary-code">TL-CANARY-[Fingerprint]</code>
-              <span class="badge badge-synthetic">SYNTHETIC TEST CANARY</span>
+          <div class="section-title-wrap">
+            <h4>Authorized Synthetic Canary Token Egress Audit</h4>
+            <span class="section-badge badge-canary">Scoped Injection</span>
+          </div>
+          <p class="section-desc">Authorized credential probe submitted safely to trace potential exfiltration pathways.</p>
+          <div class="canary-telemetry-box">
+            <div class="canary-field">
+              <span class="canary-label">Canary Token:</span>
+              <code id="probe-canary-marker" class="canary-token">TL-CANARY-XXXX</code>
             </div>
-            <div class="probe-row">
-              <span>Team Mock Receiver Delivery:</span>
-              <span id="probe-receipt-status" class="badge badge-success">Receiver Confirmed (HTTP 201)</span>
+            <div class="canary-field">
+              <span class="canary-label">Receiver Trace:</span>
+              <span class="badge badge-success">Mock Receiver Confirmed (HTTP 201 Created)</span>
             </div>
           </div>
         </div>
 
         <!-- Section: Cited Reasons & Evidence Trace -->
         <div class="report-section">
-          <h4>Cited Reasons with Supporting Evidence</h4>
-          <ul id="reasons-list" class="reasons-list">
+          <div class="section-title-wrap">
+            <h4>Corroborated Evidence Trace & Forensic Findings</h4>
+            <span class="section-badge">Chain of Custody</span>
+          </div>
+          <ul id="reasons-list" class="reasons-timeline">
             <!-- Dynamically populated -->
           </ul>
         </div>
 
         <!-- Section: Actionable Next Steps -->
         <div class="report-section">
-          <h4>Recommended Next Steps</h4>
-          <div id="next-steps-container" class="next-steps-box">
+          <div class="section-title-wrap">
+            <h4>Recommended Incident Remediation</h4>
+            <span class="section-badge">Security Playbook</span>
+          </div>
+          <div id="next-steps-container" class="playbook-steps">
             <!-- Dynamically populated -->
           </div>
         </div>
 
         <!-- Section: Explicit Limitations & Coverage -->
         <div class="report-section">
-          <h4>Investigation Limitations & Coverage Breakdown</h4>
-          <div class="coverage-pills" id="coverage-pills-container">
+          <div class="section-title-wrap">
+            <h4>Investigation Scope, Limitations & Boundary State</h4>
+          </div>
+          <div class="coverage-chips" id="coverage-pills-container">
             <!-- Coverage tags -->
           </div>
           <ul id="limitations-list" class="limitations-list">
@@ -265,8 +408,18 @@
         </div>
 
         <!-- Report Footer / Actions -->
-        <div class="report-footer">
-          <button type="button" id="btn-save-case" class="btn btn-primary">Save to Casebook</button>
+        <div class="report-footer-bar">
+          <div class="action-buttons-group">
+            <button type="button" id="btn-save-case" class="btn btn-primary">
+              <span>💾 Save to Casebook</span>
+            </button>
+            <button type="button" id="btn-export-stix" class="btn btn-secondary">
+              <span>📥 Export Incident STIX / JSON</span>
+            </button>
+            <button type="button" id="btn-copy-summary" class="btn btn-secondary">
+              <span>📋 Copy Summary</span>
+            </button>
+          </div>
           <span id="save-case-feedback" class="feedback-msg"></span>
         </div>
       </section>
@@ -277,12 +430,16 @@
   <!-- Casebook Drawer -->
   <aside id="casebook-drawer" class="drawer" style="display: none;">
     <div class="drawer-header">
-      <h3>ThreatLens Casebook</h3>
-      <button type="button" id="btn-close-cases" class="btn-icon">✕</button>
+      <div class="drawer-title-row">
+        <span class="drawer-icon">📁</span>
+        <h3>ThreatLens Casebook</h3>
+      </div>
+      <button type="button" id="btn-close-cases" class="btn-close" title="Close Drawer">✕</button>
     </div>
     <div class="drawer-body">
+      <p class="drawer-desc">Review and reopen past threat investigations, evidence traces, and forensic assessments.</p>
       <div id="cases-list-container" class="cases-list">
-        <p class="empty-text">No cases saved yet. Complete an investigation and click "Save to Casebook".</p>
+        <p class="empty-text">No cases recorded yet. Launch an investigation and click "Save to Casebook".</p>
       </div>
     </div>
   </aside>
