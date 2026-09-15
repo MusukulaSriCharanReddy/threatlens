@@ -3,486 +3,472 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens / Threat Intelligence & SOC Forensics</title>
+  <title>ThreatLens · Intelligent Web & Link Safety</title>
   <link rel="stylesheet" href="src/app.css">
-  <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,600,500&f[]=satoshi@700,500,400&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
-<body class="telemetry-theme">
-  <!-- Top Navigation & Live Telemetry Bar -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="brand">
-        <div class="logo-box">
-          <span class="logo-glyph">TL</span>
-          <span class="pulse-indicator"></span>
+<body class="modern-theme">
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="nav-brand">
+        <div class="brand-shield">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
         </div>
-        <div>
-          <div class="brand-title-row">
-            <h1 class="brand-title">ThreatLens</h1>
-            <span class="version-tag">SOC FORENSICS v2.0</span>
-          </div>
-          <span class="brand-sub">Multi-Profile Detonation · VirusTotal v3 · Gemini 3.8 Flash · STIX 2.1</span>
+        <div class="brand-text">
+          <span class="brand-title">ThreatLens</span>
+          <span class="brand-sub">Web & Link Protection</span>
         </div>
       </div>
 
-      <div class="header-telemetry">
-        <div class="service-pill" title="ThreatLens Core API Gateway">
-          <span class="dot dot-green"></span>
-          <span id="api-status-badge">API · 3001 Live</span>
+      <div class="nav-center">
+        <div class="status-chip chip-api">
+          <span class="status-dot dot-live"></span>
+          <span id="api-status-badge">API Online</span>
         </div>
-        <div class="service-pill" title="VirusTotal v3 Multi-Engine Threat Intelligence">
-          <span class="dot dot-blue"></span>
+        <div class="status-chip chip-vt">
+          <span class="status-dot dot-vt"></span>
           <span id="vt-status-badge">VirusTotal Engine</span>
         </div>
-        <div class="service-pill" title="Gemini 3.8 Flash Autonomous Reasoning">
-          <span class="dot dot-purple"></span>
+        <div class="status-chip chip-ai">
+          <span class="status-dot dot-ai"></span>
           <span id="gemini-status-badge">Gemini 3.8 Flash</span>
         </div>
-        <button id="btn-open-vt-modal" class="btn btn-secondary btn-icon-label" title="Configure VirusTotal API Key">
-          <span>⚙️ VT Config</span>
-          <span id="vt-key-indicator" class="indicator-dot"></span>
+      </div>
+
+      <div class="nav-actions">
+        <button type="button" id="btn-open-vt-modal" class="btn-ghost" title="Configure VirusTotal API Key">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span>VT Settings</span>
+          <span id="vt-key-indicator" class="key-indicator"></span>
         </button>
-        <button id="btn-open-cases" class="btn btn-secondary btn-icon-label" title="View Saved Incident Investigations">
-          <span>📁 Casebook</span>
-          <span id="cases-count-badge" class="counter-badge">0</span>
+        <button type="button" id="btn-open-cases" class="btn-ghost" title="Open Casebook">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Casebook</span>
+          <span id="cases-count-badge" class="count-pill">0</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Workstation -->
-  <main class="app-main">
-    <div class="content-container">
+  <!-- Main Container -->
+  <main class="main-wrapper">
+    <div class="content-box">
 
-      <!-- Section 1: Security Investigation Console -->
-      <section class="card intake-card">
-        <div class="card-header-row">
-          <div>
-            <div class="section-tag">SECURITY OPERATIONS / INTAKE</div>
-            <h2 class="section-title">New Investigation / Threat Detonation</h2>
-            <p class="subtitle">Submit candidate URLs, suspicious domains, or social engineering lures for multi-profile headless sandboxing, VirusTotal multi-engine scanning, and Gemini AI synthesis.</p>
+      <!-- Hero Scanner Section -->
+      <section class="hero-scanner-card">
+        <div class="scanner-header">
+          <div class="eyebrow-tag">
+            <span class="pulse-glow"></span>
+            <span class="eyebrow-text">New Investigation · Live Cyber Threat Detonation</span>
           </div>
-          <div class="safe-badge">
-            <span class="lock-icon">🔒</span>
-            <span>Egress-Contained Sandboxing</span>
-          </div>
-        </div>
-
-        <!-- Collapsible Archetype Reference -->
-        <div class="archetype-drawer-toggle">
-          <button type="button" id="btn-toggle-archetypes" class="archetype-toggle-btn">
-            <span class="toggle-icon">▸</span>
-            <span>Inspect Threat Archetype Presets (Reference Scenarios)</span>
-          </button>
-        </div>
-
-        <div id="archetypes-container" class="presets-container" style="display: none;">
-          <div class="archetypes-grid">
-            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
-              <span class="preset-title">🎓 Scholarship Credential Phish</span>
-              <span class="preset-desc">Coercive urgency + credential harvesting form</span>
-            </button>
-            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
-              <span class="preset-title">🎭 Mobile-Cloaked Evasion</span>
-              <span class="preset-desc">403 to crawlers / credential trap to mobile UA</span>
-            </button>
-            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
-              <span class="preset-title">🏦 Bank Brand Typosquat</span>
-              <span class="preset-desc">High-fidelity brand spoof outside registered domain</span>
-            </button>
-            <button type="button" class="preset-btn btn-danger" data-url="https://netmirror.app/watch/stream-player" data-msg="Watch HD streaming movies online free. Turn off adblocker and press Allow on robot verification prompt to continue.">
-              <span class="preset-title">🎬 Netmirror Streaming Trap</span>
-              <span class="preset-desc">Clickjacking overlay, popunder, deceptive ad hops</span>
-            </button>
-            <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
-              <span class="preset-title">✅ Verified Benign Portal</span>
-              <span class="preset-desc">Legitimate institutional content / clean baseline</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Input Form -->
-        <form id="intake-form" class="intake-form">
-          <div class="form-grid">
-            <div class="form-group url-group">
-              <div class="label-row">
-                <label for="input-url">Destination URL, Domain, or IP Address</label>
-                <span class="format-badge">HTTP / HTTPS</span>
-              </div>
-              <div class="input-with-icon">
-                <span class="input-icon">🔗</span>
-                <input type="text" id="input-url" placeholder="https://suspicious-target.com/login, netmirror.app, or domain" autocomplete="off" />
-              </div>
-              <span class="input-hint">Target is analyzed through multi-profile headless sandboxing, VirusTotal threat intelligence, and brand canonical verification.</span>
-            </div>
-
-            <div class="form-group msg-group">
-              <div class="label-row">
-                <label for="input-message">Visible Message / Email Headers / Phishing Excerpt (Optional)</label>
-                <span class="format-badge">Auto-Sanitized</span>
-              </div>
-              <textarea id="input-message" rows="3" placeholder="Paste the email headers, SMS body, or social engineering hook..."></textarea>
-              <span class="input-hint">Zero private tokens retained: Sensitive credentials, phone numbers, and secrets are automatically redacted on ingestion.</span>
-            </div>
-          </div>
-
-          <div class="form-settings-row">
-            <div class="mode-selector">
-              <span class="setting-title">Execution Mode</span>
-              <div class="radio-cards">
-                <label class="radio-card">
-                  <input type="radio" name="requestedMode" value="passive" checked />
-                  <div class="radio-card-body">
-                    <strong>Autonomous Headless Detonation & Intel</strong>
-                    <p>Multi-profile observation, cloaking differential, VirusTotal lookup, and Gemini ATT&CK mapping</p>
-                  </div>
-                </label>
-                <label class="radio-card">
-                  <input type="radio" name="requestedMode" value="authorized_fixture_probe" />
-                  <div class="radio-card-body">
-                    <strong>Authorized Synthetic Canary Audit</strong>
-                    <p>Inject scoped <code>TL-CANARY-*</code> credentials to audit unauthorized egress exfiltration</p>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <div id="scope-input-wrapper" class="scope-card" style="display: none;">
-              <span class="setting-title">Server-Enforced Scope</span>
-              <div class="scope-flex">
-                <input type="text" id="input-scope-id" placeholder="Authorization Scope UUID" />
-                <button type="button" id="btn-issue-scope" class="btn btn-secondary btn-sm">Issue 60m Scope</button>
-              </div>
-              <span class="input-hint">Active canary probes require a cryptographically signed, unexpired laboratory scope.</span>
-            </div>
-          </div>
-
-          <div class="form-actions-bar">
-            <button type="submit" id="btn-start-analysis" class="btn btn-primary btn-lg">
-              <span class="btn-icon">⚡</span>
-              <span>Launch SOC Investigation</span>
-            </button>
-            <button type="button" id="btn-cancel-analysis" class="btn btn-danger btn-lg" style="display: none;">
-              <span>✕ Cancel Investigation</span>
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <!-- Section 2: Real Progress & Events Feed -->
-      <section id="progress-card" class="card progress-card" style="display: none;">
-        <div class="card-header-row">
-          <div>
-            <div class="section-tag">EXECUTION TELEMETRY</div>
-            <h3 class="section-title">Investigation Pipeline Lifecycle</h3>
-          </div>
-          <span id="lifecycle-status-pill" class="status-pill status-admitting">admitting</span>
-        </div>
-
-        <!-- Stepper -->
-        <div class="stepper-track">
-          <div class="step-node" id="step-admitting">
-            <div class="step-circle"><span class="step-num">1</span></div>
-            <div class="step-label">Admitting</div>
-          </div>
-          <div class="step-line"></div>
-          <div class="step-node" id="step-observing">
-            <div class="step-circle"><span class="step-num">2</span></div>
-            <div class="step-label">Multi-Profile</div>
-          </div>
-          <div class="step-line"></div>
-          <div class="step-node" id="step-comparing">
-            <div class="step-circle"><span class="step-num">3</span></div>
-            <div class="step-label">Cloaking Diff</div>
-          </div>
-          <div class="step-line"></div>
-          <div class="step-node" id="step-probing">
-            <div class="step-circle"><span class="step-num">4</span></div>
-            <div class="step-label">Threat Intel</div>
-          </div>
-          <div class="step-line"></div>
-          <div class="step-node" id="step-assessing">
-            <div class="step-circle"><span class="step-num">5</span></div>
-            <div class="step-label">AI Synthesis</div>
-          </div>
-        </div>
-
-        <!-- Event Stream Log -->
-        <div class="events-log-terminal">
-          <div class="terminal-header">
-            <div class="terminal-dots">
-              <span class="t-dot red"></span>
-              <span class="t-dot amber"></span>
-              <span class="t-dot green"></span>
-            </div>
-            <span class="terminal-title">LIVE FORENSIC EVIDENCE STREAM</span>
-            <span id="sse-status" class="terminal-status">SSE Connected</span>
-          </div>
-          <div id="events-stream-list" class="events-list">
-            <!-- Dynamically populated -->
-          </div>
-        </div>
-      </section>
-
-      <!-- Section 3: Comprehensive Forensic Report -->
-      <section id="report-card" class="card report-card" style="display: none;">
-
-        <!-- Verdict Hero Banner -->
-        <div id="verdict-banner" class="verdict-hero verdict-caution">
-          <div class="verdict-main">
-            <div class="verdict-title-row">
-              <span id="verdict-badge" class="verdict-pill">ACTION CONCERN SUPPORTED</span>
-              <span class="mitre-tag">MITRE ATT&CK: T1566.002</span>
-            </div>
-            <p id="verdict-summary" class="verdict-narrative"></p>
-          </div>
-
-          <div class="severity-meter-card">
-            <div class="severity-label-row">
-              <span class="metric-label">Threat Severity</span>
-              <span id="severity-band-badge" class="band-tag band-high">High Risk</span>
-            </div>
-            <div class="severity-number-row">
-              <span id="severity-score" class="severity-large">82</span>
-              <span class="severity-max">/100</span>
-            </div>
-            <div class="meter-bar-track">
-              <div id="meter-bar-fill" class="meter-bar-fill" style="width: 82%;"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: VirusTotal & Multi-Engine Threat Intelligence (NEW) -->
-        <div id="vt-threat-intel-section" class="report-section vt-intelligence-card">
-          <div class="section-title-wrap">
-            <div class="vt-title-row">
-              <span class="vt-icon">🌐</span>
-              <h4>VirusTotal v3 & Multi-Engine Threat Intelligence</h4>
-            </div>
-            <span id="vt-provider-badge" class="vt-engine-badge">VirusTotal Feed</span>
-          </div>
-
-          <div class="vt-summary-bar">
-            <div class="vt-stats-header">
-              <span id="vt-detection-count" class="vt-detection-highlight">0 / 0 Security Vendors Flagged Malicious</span>
-              <span id="vt-reputation-score" class="vt-reputation-text">Community Reputation: 0</span>
-            </div>
-            <div class="vt-ratio-track">
-              <div id="vt-ratio-malicious" class="vt-ratio-bar vt-bar-red" style="width: 0%;"></div>
-              <div id="vt-ratio-suspicious" class="vt-ratio-bar vt-bar-amber" style="width: 0%;"></div>
-              <div id="vt-ratio-clean" class="vt-ratio-bar vt-bar-green" style="width: 100%;"></div>
-            </div>
-          </div>
-
-          <div class="vt-engines-grid" id="vt-engines-container">
-            <!-- Dynamic engine badges -->
-          </div>
-
-          <div class="vt-footer-row">
-            <div class="vt-categories" id="vt-categories-container">
-              <!-- Threat category badges -->
-            </div>
-            <a id="vt-permalink-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm vt-external-btn" style="display: none;">
-              <span>View Full VirusTotal Analysis ↗</span>
-            </a>
-          </div>
-        </div>
-
-        <!-- Section: Gemini 3.8 Flash AI Copilot -->
-        <div id="ai-insight-section" class="report-section ai-intelligence-card">
-          <div class="ai-header">
-            <div class="ai-title-wrap">
-              <span class="ai-sparkle">✨</span>
-              <h4>Gemini 3.8 Flash Threat Intelligence Synthesis</h4>
-            </div>
-            <span class="ai-engine-tag">Autonomous Synthesis</span>
-          </div>
-          <p id="ai-insight-text" class="ai-insight-text">
-            Awaiting assessment synthesis...
+          <h1 class="hero-title">Verify any link before you click</h1>
+          <p class="hero-desc">
+            Instantly detect phishing traps, deceptive streaming popunders, brand spoofing, and mobile-targeted cloaking using multi-profile sandboxing and 70+ antivirus engines.
           </p>
         </div>
 
-        <!-- Section: Multi-Profile Observation Comparison -->
-        <div id="profile-comparison-section" class="report-section">
-          <div class="section-title-wrap">
-            <h4>Multi-Profile Differential Matrix (Anti-Analysis & Cloaking Detection)</h4>
-            <span class="section-badge">Headless Multi-Agent</span>
-          </div>
-          <p class="section-desc">Side-by-side inspection across crawler, desktop, and mobile user-agents to uncover deceptive redirects or credential cloaking.</p>
-
-          <div class="table-container">
-            <table class="forensic-table">
-              <thead>
-                <tr>
-                  <th>Profile Engine</th>
-                  <th>Emulated User-Agent</th>
-                  <th>HTTP Status</th>
-                  <th>Observed Title</th>
-                  <th>Credential Form</th>
-                </tr>
-              </thead>
-              <tbody id="profile-table-body">
-                <!-- Dynamically populated -->
-              </tbody>
-            </table>
-          </div>
-
-          <div id="cloaking-alert-box" class="cloaking-banner" style="display: none;">
-            <div class="cloaking-icon">⚠️</div>
-            <div>
-              <strong>Adversarial Anti-Analysis Cloaking Detected [MITRE T1027]:</strong>
-              <span id="cloaking-alert-text">Differential content was observed between automated crawlers and mobile clients.</span>
+        <form id="intake-form" class="scanner-form">
+          <!-- Primary Input Bar -->
+          <div class="scanner-bar">
+            <div class="search-icon-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
             </div>
-          </div>
-        </div>
-
-        <!-- Section: Brand & Canonical Domain Inspection -->
-        <div id="brand-inspection-section" class="report-section">
-          <div class="section-title-wrap">
-            <h4>Brand Impersonation & Canonical Registry Audit</h4>
-            <span class="section-badge">Identity Defense</span>
-          </div>
-          <div class="brand-grid">
-            <div class="brand-tile">
-              <span class="tile-label">Claimed Entity:</span>
-              <span id="brand-claimed-name" class="tile-val">/</span>
-            </div>
-            <div class="brand-tile">
-              <span class="tile-label">Observed Target Host:</span>
-              <code id="brand-observed-host" class="tile-val code-val">/</code>
-            </div>
-            <div class="brand-tile">
-              <span class="tile-label">Official Registered Hosts:</span>
-              <span id="brand-canonical-domains" class="tile-val">/</span>
-            </div>
-            <div class="brand-tile">
-              <span class="tile-label">Relationship Result:</span>
-              <span id="brand-eval-badge" class="badge">/</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: Synthetic Canary Probe (when executed) -->
-        <div id="synthetic-probe-section" class="report-section" style="display: none;">
-          <div class="section-title-wrap">
-            <h4>Authorized Synthetic Canary Token Egress Audit</h4>
-            <span class="section-badge badge-canary">Scoped Injection</span>
-          </div>
-          <p class="section-desc">Authorized credential probe submitted safely to trace potential exfiltration pathways.</p>
-          <div class="canary-telemetry-box">
-            <div class="canary-field">
-              <span class="canary-label">Canary Token:</span>
-              <code id="probe-canary-marker" class="canary-token">TL-CANARY-XXXX</code>
-            </div>
-            <div class="canary-field">
-              <span class="canary-label">Receiver Trace:</span>
-              <span class="badge badge-success">Mock Receiver Confirmed (HTTP 201 Created)</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: Cited Reasons & Evidence Trace -->
-        <div class="report-section">
-          <div class="section-title-wrap">
-            <h4>Corroborated Evidence Trace & Forensic Findings</h4>
-            <span class="section-badge">Chain of Custody</span>
-          </div>
-          <ul id="reasons-list" class="reasons-timeline">
-            <!-- Dynamically populated -->
-          </ul>
-        </div>
-
-        <!-- Section: Actionable Next Steps -->
-        <div class="report-section">
-          <div class="section-title-wrap">
-            <h4>Recommended Incident Remediation</h4>
-            <span class="section-badge">Security Playbook</span>
-          </div>
-          <div id="next-steps-container" class="playbook-steps">
-            <!-- Dynamically populated -->
-          </div>
-        </div>
-
-        <!-- Section: Explicit Limitations & Coverage -->
-        <div class="report-section">
-          <div class="section-title-wrap">
-            <h4>Investigation Scope, Limitations & Boundary State</h4>
-          </div>
-          <div class="coverage-chips" id="coverage-pills-container">
-            <!-- Coverage tags -->
-          </div>
-          <ul id="limitations-list" class="limitations-list">
-            <!-- Limitations items -->
-          </ul>
-        </div>
-
-        <!-- Report Footer / Actions -->
-        <div class="report-footer-bar">
-          <div class="action-buttons-group">
-            <button type="button" id="btn-save-case" class="btn btn-primary">
-              <span>💾 Save to Casebook</span>
+            <input 
+              type="text" 
+              id="input-url" 
+              class="url-input" 
+              placeholder="Paste any link, website domain, or URL (e.g. netmirror.app or login link)..." 
+              autocomplete="off" 
+              spellcheck="false"
+            />
+            <button type="submit" id="btn-start-analysis" class="scan-submit-btn">
+              <span>Scan Link</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+                <polyline points="12 5 19 12 12 19"/>
+              </svg>
             </button>
-            <button type="button" id="btn-export-stix" class="btn btn-secondary">
-              <span>📥 Export Incident STIX / JSON</span>
-            </button>
-            <button type="button" id="btn-copy-summary" class="btn btn-secondary">
-              <span>📋 Copy Summary</span>
+            <button type="button" id="btn-cancel-analysis" class="scan-cancel-btn" style="display: none;">
+              <span>Cancel</span>
             </button>
           </div>
-          <span id="save-case-feedback" class="feedback-msg"></span>
+
+          <!-- Secondary Optional Message Input (Collapsible) -->
+          <div class="message-toggle-row">
+            <button type="button" id="btn-toggle-msg-input" class="toggle-link-btn">
+              <span class="toggle-icon">+</span>
+              <span>Add email body, SMS text, or message headers</span>
+            </button>
+          </div>
+
+          <div id="msg-input-drawer" class="msg-drawer" style="display: none;">
+            <textarea 
+              id="input-message" 
+              class="msg-textarea" 
+              rows="3" 
+              placeholder="Paste suspicious email text, urgent notifications, or SMS excerpts here (sensitive personal tokens are automatically redacted)..."
+            ></textarea>
+          </div>
+
+          <!-- Mode Selector & Scope -->
+          <div class="mode-options-row">
+            <div class="mode-pills">
+              <label class="mode-pill active">
+                <input type="radio" name="requestedMode" value="passive" checked />
+                <span>Autonomous Multi-Profile & VirusTotal Scan</span>
+              </label>
+              <label class="mode-pill">
+                <input type="radio" name="requestedMode" value="authorized_fixture_probe" />
+                <span>Authorized Canary Egress Probe</span>
+              </label>
+            </div>
+
+            <div id="scope-input-wrapper" class="scope-row" style="display: none;">
+              <input type="text" id="input-scope-id" class="scope-input" placeholder="Scope UUID" />
+              <button type="button" id="btn-issue-scope" class="btn-subtle">Issue Scope (60m)</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Threat Archetypes Quick Samples -->
+        <div class="samples-bar">
+          <span class="samples-label">Quick Test Archetypes:</span>
+          <div class="sample-pills">
+            <button type="button" class="sample-btn" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
+              🎓 Phishing Lure
+            </button>
+            <button type="button" class="sample-btn" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
+              🎭 Cloaked Evasion
+            </button>
+            <button type="button" class="sample-btn" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
+              🏦 Brand Spoof
+            </button>
+            <button type="button" class="sample-btn" data-url="https://netmirror.app/watch/stream-player" data-msg="Watch HD streaming movies online free. Turn off adblocker and press Allow on robot verification prompt to continue.">
+              🎬 Netmirror Trap
+            </button>
+            <button type="button" class="sample-btn" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
+              ✅ Clean Portal
+            </button>
+          </div>
         </div>
+      </section>
+
+      <!-- Live Scan Progress Section -->
+      <section id="progress-card" class="progress-container" style="display: none;">
+        <div class="progress-bar-wrap">
+          <div class="progress-track">
+            <div id="active-progress-line" class="progress-fill"></div>
+          </div>
+        </div>
+        <div class="progress-status-row">
+          <div class="status-left">
+            <span class="spinner-circle"></span>
+            <span id="lifecycle-status-pill" class="progress-label">Analyzing link destination...</span>
+          </div>
+          <span id="sse-status" class="sse-indicator">Live Telemetry Active</span>
+        </div>
+        <div id="events-stream-list" class="mini-event-feed"></div>
+      </section>
+
+      <!-- Comprehensive Forensic Report Card -->
+      <section id="report-card" class="report-container" style="display: none;">
+        
+        <!-- Hero Verdict Card -->
+        <div id="verdict-banner" class="verdict-card verdict-caution">
+          <div class="verdict-left">
+            <div class="verdict-badge-row">
+              <span id="verdict-badge" class="verdict-badge">ACTION CONCERN SUPPORTED</span>
+              <span class="mitre-badge">MITRE ATT&CK: T1566.002</span>
+            </div>
+            <h2 id="verdict-title" class="verdict-heading">High-Risk Cyber Deception Detected</h2>
+            <p id="verdict-summary" class="verdict-desc">
+              ThreatLens confirmed malicious indicators: Credential harvesting prompts or anti-analysis cloaking were observed during multi-profile inspection.
+            </p>
+          </div>
+
+          <div class="verdict-gauge-box">
+            <div class="gauge-label-row">
+              <span class="gauge-label">Threat Severity</span>
+              <span id="severity-band-badge" class="gauge-band-tag">High</span>
+            </div>
+            <div class="gauge-number-row">
+              <span id="severity-score" class="gauge-number">82</span>
+              <span class="gauge-denominator">/ 100</span>
+            </div>
+            <div class="gauge-bar-track">
+              <div id="meter-bar-fill" class="gauge-bar-fill" style="width: 82%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Card Quick Metrics Overview -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-title">Safety Verdict</span>
+            <span id="metric-verdict-text" class="metric-value val-danger">Concern Flagged</span>
+            <span class="metric-footnote">Immediate caution advised</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">VirusTotal Consensus</span>
+            <span id="metric-vt-text" class="metric-value val-warning">19 / 92 Engines Flagged</span>
+            <span class="metric-footnote">Multi-vendor reputation</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">Device Cloaking</span>
+            <span id="metric-cloaking-text" class="metric-value val-danger">Differential Detected</span>
+            <span class="metric-footnote">Hides form from crawlers</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">Domain Authenticity</span>
+            <span id="metric-brand-text" class="metric-value val-warning">Unverified Host</span>
+            <span class="metric-footnote">Non-canonical infrastructure</span>
+          </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="report-tabs">
+          <button type="button" class="tab-btn active" data-tab="tab-overview">Overview & Remediation</button>
+          <button type="button" class="tab-btn" data-tab="tab-virustotal">VirusTotal Threat Intelligence</button>
+          <button type="button" class="tab-btn" data-tab="tab-profiles">Multi-Device Cloaking Matrix</button>
+          <button type="button" class="tab-btn" data-tab="tab-forensics">Forensic Custody & STIX</button>
+        </div>
+
+        <!-- Tab 1: Overview & Remediation -->
+        <div id="tab-overview" class="tab-content active">
+          <!-- Gemini AI Insight Box -->
+          <div id="ai-insight-section" class="ai-box">
+            <div class="ai-header-row">
+              <div class="ai-brand-badge">
+                <span class="ai-sparkle">✦</span>
+                <span>Gemini 3.8 Flash Threat Intelligence</span>
+              </div>
+              <span class="ai-mode-tag">Autonomous Synthesis</span>
+            </div>
+            <p id="ai-insight-text" class="ai-text">
+              Autonomous analysis indicates strong credential harvesting indicators paired with coercive urgency cues. Target mimics institutional portals to harvest credentials.
+            </p>
+          </div>
+
+          <!-- Evidence Findings -->
+          <div class="section-block">
+            <h3 class="block-title">Key Evidence Findings</h3>
+            <ul id="reasons-list" class="findings-list"></ul>
+          </div>
+
+          <!-- Actionable Remediation -->
+          <div class="section-block">
+            <h3 class="block-title">Recommended Safety Playbook</h3>
+            <div id="next-steps-container" class="playbook-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: VirusTotal Intelligence -->
+        <div id="tab-virustotal" class="tab-content">
+          <div id="vt-threat-intel-section" class="vt-box">
+            <div class="vt-header">
+              <div class="vt-title-wrap">
+                <span class="vt-logo-icon">🌐</span>
+                <div>
+                  <h3 class="vt-heading">VirusTotal Multi-Engine Consensus</h3>
+                  <p class="vt-sub">Consensus intelligence aggregated across 70+ global cybersecurity antivirus vendors.</p>
+                </div>
+              </div>
+              <span id="vt-provider-badge" class="vt-status-pill">VirusTotal Feed</span>
+            </div>
+
+            <!-- Consensus Bar -->
+            <div class="vt-summary-card">
+              <div class="vt-metric-row">
+                <span id="vt-detection-count" class="vt-score-highlight">19 / 92 Security Vendors Flagged Malicious</span>
+                <span id="vt-reputation-score" class="vt-rep-score">Community Reputation: -38</span>
+              </div>
+              <div class="vt-progress-track">
+                <div id="vt-ratio-malicious" class="vt-bar bar-red" style="width: 20%;"></div>
+                <div id="vt-ratio-suspicious" class="vt-bar bar-amber" style="width: 6%;"></div>
+                <div id="vt-ratio-clean" class="vt-bar bar-green" style="width: 74%;"></div>
+              </div>
+            </div>
+
+            <!-- Engine Detections Matrix -->
+            <div class="vt-engines-section">
+              <h4 class="engines-title">Key Antivirus Vendor Verdicts</h4>
+              <div id="vt-engines-container" class="engines-matrix"></div>
+            </div>
+
+            <div class="vt-meta-footer">
+              <div id="vt-categories-container" class="category-tags"></div>
+              <a id="vt-permalink-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-action btn-sm">
+                <span>View Full VirusTotal Analysis Report ↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Device Cloaking Matrix -->
+        <div id="tab-profiles" class="tab-content">
+          <div class="section-block">
+            <h3 class="block-title">Multi-Profile Inspection Matrix</h3>
+            <p class="block-desc">Side-by-side comparison across desktop, crawler, and mobile browsers to detect anti-analysis cloaking.</p>
+
+            <div class="table-wrap">
+              <table class="clean-table">
+                <thead>
+                  <tr>
+                    <th>Profile Profile</th>
+                    <th>User-Agent Signature</th>
+                    <th>HTTP Response</th>
+                    <th>Observed Title</th>
+                    <th>Password Form</th>
+                  </tr>
+                </thead>
+                <tbody id="profile-table-body"></tbody>
+              </table>
+            </div>
+
+            <div id="cloaking-alert-box" class="alert-box" style="display: none;">
+              <span class="alert-icon">⚠️</span>
+              <div>
+                <strong>Adversarial Anti-Analysis Cloaking Observed [MITRE T1027]:</strong>
+                <span id="cloaking-alert-text">Differential responses between crawlers and mobile users were detected.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Brand & Host Check -->
+          <div class="section-block">
+            <h3 class="block-title">Brand Identity & Infrastructure Audit</h3>
+            <div class="brand-check-grid">
+              <div class="brand-stat">
+                <span class="stat-lbl">Claimed Brand / Entity</span>
+                <span id="brand-claimed-name" class="stat-val">·</span>
+              </div>
+              <div class="brand-stat">
+                <span class="stat-lbl">Observed Destination Host</span>
+                <code id="brand-observed-host" class="stat-code">·</code>
+              </div>
+              <div class="brand-stat">
+                <span class="stat-lbl">Official Canonical Domains</span>
+                <span id="brand-canonical-domains" class="stat-val">·</span>
+              </div>
+              <div class="brand-stat">
+                <span class="stat-lbl">Authentication Result</span>
+                <span id="brand-eval-badge" class="result-badge">·</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Canary Egress Audit -->
+          <div id="synthetic-probe-section" class="section-block" style="display: none;">
+            <h3 class="block-title">Synthetic Canary Exfiltration Audit</h3>
+            <div class="canary-box">
+              <span class="canary-lbl">Injected Canary Credential:</span>
+              <code id="probe-canary-marker" class="canary-code">TL-CANARY-AUDIT</code>
+              <span class="canary-status">✓ Exfiltration Confirmed by Team Receiver</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Technical Forensics & STIX -->
+        <div id="tab-forensics" class="tab-content">
+          <div class="section-block">
+            <h3 class="block-title">Investigation Coverage & Guard Boundaries</h3>
+            <div id="coverage-pills-container" class="coverage-row"></div>
+            <ul id="limitations-list" class="limitations-bullet-list"></ul>
+          </div>
+
+          <!-- Incident Action Buttons -->
+          <div class="incident-actions-row">
+            <button type="button" id="btn-save-case" class="btn-primary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                <polyline points="17 21 17 13 7 13 7 21"/>
+                <polyline points="7 3 7 8 15 8"/>
+              </svg>
+              <span>Save to Casebook</span>
+            </button>
+            <button type="button" id="btn-export-stix" class="btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Export STIX 2.1 JSON</span>
+            </button>
+            <button type="button" id="btn-copy-summary" class="btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Copy Incident Summary</span>
+            </button>
+            <span id="save-case-feedback" class="feedback-text"></span>
+          </div>
+        </div>
+
       </section>
 
     </div>
   </main>
 
   <!-- Casebook Drawer -->
-  <aside id="casebook-drawer" class="drawer" style="display: none;">
+  <aside id="casebook-drawer" class="drawer-panel" style="display: none;">
     <div class="drawer-header">
-      <div class="drawer-title-row">
-        <span class="drawer-icon">📁</span>
-        <h3>ThreatLens Casebook</h3>
+      <div class="drawer-title-group">
+        <h3>Casebook Investigations</h3>
+        <p class="drawer-sub">Saved threat assessments and incident records</p>
       </div>
-      <button type="button" id="btn-close-cases" class="btn-close" title="Close Drawer">✕</button>
+      <button type="button" id="btn-close-cases" class="btn-icon-close">✕</button>
     </div>
-    <div class="drawer-body">
-      <p class="drawer-desc">Review and reopen past threat investigations, evidence traces, and forensic assessments.</p>
-      <div id="cases-list-container" class="cases-list">
-        <p class="empty-text">No cases recorded yet. Launch an investigation and click "Save to Casebook".</p>
+    <div class="drawer-content">
+      <div id="cases-list-container" class="cases-stack">
+        <p class="empty-state-text">No cases recorded yet.</p>
       </div>
     </div>
   </aside>
 
-  <!-- VirusTotal Configuration Modal -->
-  <div id="vt-config-modal" class="modal-backdrop" style="display: none;">
+  <!-- VirusTotal API Key Configuration Modal -->
+  <div id="vt-config-modal" class="modal-overlay" style="display: none;">
     <div class="modal-card">
-      <div class="modal-header">
-        <div class="modal-title-row">
-          <span class="modal-icon">⚙️</span>
-          <h3>VirusTotal v3 Threat Intelligence Configuration</h3>
+      <div class="modal-top">
+        <div class="modal-title-group">
+          <h3>VirusTotal Threat Intelligence API</h3>
+          <p class="modal-subtitle">Connect your personal VirusTotal API key for live queries across 70+ antivirus engines.</p>
         </div>
-        <button type="button" id="btn-close-vt-modal" class="btn-close">✕</button>
+        <button type="button" id="btn-close-vt-modal" class="btn-icon-close">✕</button>
       </div>
-      <div class="modal-body">
-        <p class="modal-desc">
-          Configure a VirusTotal API key to enable live, real-time queries against 70+ antivirus engines and global domain threat feeds.
-        </p>
-        <div class="form-group">
+      <div class="modal-main">
+        <div class="input-field-group">
           <label for="input-vt-api-key">VirusTotal API Key (v3)</label>
-          <input type="password" id="input-vt-api-key" placeholder="Paste your 64-character VirusTotal API Key" autocomplete="off" />
-          <span class="input-hint">Key is saved securely in your browser's local session and transmitted via encrypted headers. When empty, ThreatLens uses its integrated heuristic threat feed.</span>
+          <input 
+            type="password" 
+            id="input-vt-api-key" 
+            class="modal-input" 
+            placeholder="Paste your 64-character VirusTotal API Key" 
+            autocomplete="off"
+          />
+          <span class="field-hint">Your key is stored securely in your browser's local storage and used directly for live threat lookups. When left blank, ThreatLens uses its integrated local threat feed.</span>
         </div>
-        <div class="modal-status-box" id="vt-modal-status">
-          <span class="status-indicator-text">Current Mode: Integrated Threat Intelligence Feed</span>
+        <div id="vt-modal-status" class="status-banner">
+          Current Mode: Integrated Threat Intelligence Feed
         </div>
       </div>
-      <div class="modal-footer">
-        <button type="button" id="btn-clear-vt-key" class="btn btn-secondary">Clear Key</button>
-        <button type="button" id="btn-save-vt-key" class="btn btn-primary">Save Configuration</button>
+      <div class="modal-bottom">
+        <button type="button" id="btn-clear-vt-key" class="btn-secondary">Clear Key</button>
+        <button type="button" id="btn-save-vt-key" class="btn-primary">Save Configuration</button>
       </div>
     </div>
   </div>

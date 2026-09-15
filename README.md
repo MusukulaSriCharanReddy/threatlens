@@ -15,11 +15,14 @@ ThreatLens solves this by combining **on-device zero-telemetry browser scanning*
 
 ---
 
-## 📸 Product Preview / Chrome Extension Copilot
+## 📸 Product Preview
 
 <div align="center">
+  <img src="assets/web-dashboard.png" alt="ThreatLens Modern Web Console" width="800" />
+  <p><sub><strong>Figure 1:</strong> ThreatLens Modern Web Console · Clean command-bar URL intake, instant multi-profile cyber threat detonation, VirusTotal threat intelligence, and progressive disclosure forensic reporting.</sub></p>
+  <br/>
   <img src="assets/extension-sidepanel.png" alt="ThreatLens Chrome Extension Copilot" width="400" />
-  <p><sub><strong>Figure 1:</strong> ThreatLens Chrome MV3 Extension Sidepanel · In-context real-time message scanning, live malvertising & popunder protection (demonstrated on netmirror.app streaming trap), deep headless sandbox telemetry, and one-click forensic escalation.</sub></p>
+  <p><sub><strong>Figure 2:</strong> ThreatLens Chrome MV3 Extension Sidepanel · In-context real-time message scanning, live malvertising & popunder protection, deep headless sandbox telemetry, and one-click forensic escalation.</sub></p>
 </div>
 
 ---
@@ -65,8 +68,8 @@ ThreatLens solves this by combining **on-device zero-telemetry browser scanning*
 - Generates a concise analyst takeaway with direct **MITRE ATT&CK technique mapping** (e.g. `[T1566.002 Spearphishing Link]`, `[T1056 Input Capture]`, `[T1027 Obfuscated/Cloaked Files]`).
 - Includes graceful, zero-breakage deterministic fallback when operating in offline/air-gapped environments.
 
-### 8. 📊 SOC Forensics & Incident Response Console
-- High-craft System Telemetry dark theme following the **CRAFTER.md protocol** (Cabinet Grotesk / Satoshi / IBM Plex Mono, Zero-Radius Broadsheet UI primitives, hard offset printed shadows).
+### 8. 📊 Incident Response & Forensic Console
+- High-craft, user-focused design following the **CRAFTER.md protocol** and modern Linear/Raycast/Stripe design standards (Plus Jakarta Sans / IBM Plex Mono, clean card architecture, hairline boundaries, and purposeful stoplight semantics).
 - **STIX 2.1 Export:** Generates standardized JSON incident bundles ready for ingestion by SIEM platforms (Splunk, Elastic, Sentinel).
 - **Persistent Casebook:** Saves investigations with audit timestamps, verdicts, and evidence custody traces.
 

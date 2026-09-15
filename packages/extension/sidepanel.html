@@ -3,33 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens Copilot / In-Context Message Security</title>
+  <title>ThreatLens Copilot · In-Context Link Safety</title>
   <link rel="stylesheet" href="sidepanel.css">
-  <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,600,500&f[]=satoshi@700,500,400&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
-<body class="telemetry-theme">
+<body class="modern-extension-theme">
   <div class="panel-container">
     <!-- Top Header -->
     <header class="panel-header">
       <div class="brand">
-        <div class="logo-box">
-          <span class="logo-glyph">TL</span>
-          <span class="pulse-indicator"></span>
+        <div class="brand-shield">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
         </div>
-        <div>
+        <div class="brand-info">
           <div class="brand-title">ThreatLens</div>
           <div class="brand-sub">In-Context Threat Copilot</div>
         </div>
       </div>
       <div class="header-actions">
-        <button id="btn-toggle-pause" class="status-btn" title="Click to Pause / Resume Scanning" style="display: none;">
+        <button id="btn-toggle-pause" class="status-btn" title="Click to Pause or Resume Scanning" style="display: none;">
           <span id="pause-status-indicator" class="status-pill active">● ACTIVE</span>
         </button>
-        <button id="btn-open-settings" class="icon-btn" title="Privacy Controls & Settings">⚙️</button>
+        <button id="btn-open-settings" class="icon-btn" title="Privacy Controls & Settings">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -37,7 +42,7 @@
     <section id="view-consent" class="view-section">
       <div class="card disclosure-card">
         <div class="disclosure-header">
-          <span class="shield-badge">ZERO-TELEMETRY LOCAL PASS</span>
+          <span class="shield-badge">Zero-Telemetry Local Pass</span>
           <h2>In-Context Protection</h2>
           <p class="subtitle">
             ThreatLens evaluates visible messages and links directly inside your browser so you can spot deceptive attacks before clicking.
