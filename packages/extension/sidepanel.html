@@ -3,20 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens Copilot — In-Context Message Security</title>
+  <title>ThreatLens Copilot / In-Context Message Security</title>
   <link rel="stylesheet" href="sidepanel.css">
+  <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,600,500&f[]=satoshi@700,500,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 </head>
-<body class="dark-theme">
+<body class="telemetry-theme">
   <div class="panel-container">
     <!-- Top Header -->
     <header class="panel-header">
       <div class="brand">
         <div class="logo-box">
-          <span class="logo-shield">🛡️</span>
-          <span class="active-dot"></span>
+          <span class="logo-glyph">TL</span>
+          <span class="pulse-indicator"></span>
         </div>
         <div>
           <div class="brand-title">ThreatLens</div>
@@ -35,7 +37,7 @@
     <section id="view-consent" class="view-section">
       <div class="card disclosure-card">
         <div class="disclosure-header">
-          <span class="shield-badge">🔒 ZERO-TELEMETRY LOCAL PASS</span>
+          <span class="shield-badge">ZERO-TELEMETRY LOCAL PASS</span>
           <h2>In-Context Protection</h2>
           <p class="subtitle">
             ThreatLens evaluates visible messages and links directly inside your browser so you can spot deceptive attacks before clicking.
@@ -60,8 +62,8 @@
           <div class="check-item">
             <span class="check-icon">🛡️</span>
             <div>
-              <strong>Controlled Sandbox Escalation</strong>
-              <p>Clicking "Investigate" transmits only the selected excerpt and destination link to the local egress-isolated sandbox.</p>
+              <strong>Controlled Sandbox & Intel Escalation</strong>
+              <p>Clicking "Deep Sandbox" transmits only the selected excerpt and destination link to the isolated sandbox with VirusTotal corroboration.</p>
             </div>
           </div>
         </div>
@@ -91,7 +93,7 @@
         <div class="inv-header">
           <div class="inv-title-row">
             <span class="radar-dot"></span>
-            <span class="card-title">Deep Sandbox Telemetry</span>
+            <span class="card-title">Deep Sandbox & Threat Intel Telemetry</span>
           </div>
           <span id="inv-status-pill" class="status-pill status-queued">QUEUED</span>
         </div>
@@ -110,8 +112,8 @@
       <div id="messages-container" class="messages-list">
         <div class="empty-state">
           <div class="empty-icon">🛡️</div>
-          <p>No supported messages visible on this page.</p>
-          <span class="hint">Open a supported webpage or test fixture to see real-time in-context inspection.</span>
+          <p>No high-risk messages or unverified links visible on screen.</p>
+          <span class="hint">ThreatLens is actively monitoring visible tab DOM elements for deceptive lures, popunders, and credential forms.</span>
         </div>
       </div>
     </section>
@@ -120,7 +122,7 @@
     <section id="view-settings" class="view-section" style="display: none;">
       <div class="card settings-card">
         <div class="card-header">
-          <h2>Privacy & Site Controls</h2>
+          <h2>Privacy & Security Controls</h2>
           <button id="btn-close-settings" class="close-text-btn">← Back</button>
         </div>
 
@@ -129,7 +131,7 @@
           <div class="setting-row">
             <div>
               <strong>In-Context Protection</strong>
-              <p>Evaluate visible messages on active supported tabs</p>
+              <p>Evaluate visible messages and links on active tabs</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-scanning-active" checked />
@@ -139,11 +141,11 @@
         </div>
 
         <div class="setting-group">
-          <h3>Supported Adapters</h3>
+          <h3>Active Protection Modules</h3>
           <div class="setting-row">
             <div>
-              <strong>Universal Web Pages</strong>
-              <p>Inspect visible links and alerts on all websites</p>
+              <strong>Universal Web Scanner</strong>
+              <p>Inspect visible links and alerts on all websites (&lt;all_urls&gt;)</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-adapter-generic" checked />
@@ -152,8 +154,8 @@
           </div>
           <div class="setting-row">
             <div>
-              <strong>Synthetic Test Fixtures</strong>
-              <p>ThreatLens local laboratory and chat fixtures</p>
+              <strong>Malvertising & Popunder Interceptor</strong>
+              <p>Detect clickjacking overlays, deceptive ad hops, and stream player popups</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-adapter-synthetic" checked />
@@ -162,8 +164,8 @@
           </div>
           <div class="setting-row">
             <div>
-              <strong>Gmail Web (Prototype)</strong>
-              <p>mail.google.com open message reading</p>
+              <strong>Gmail & Webmail Guard</strong>
+              <p>Inspect visible inbox headers and phishing lures</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-adapter-gmail" />
@@ -172,8 +174,8 @@
           </div>
           <div class="setting-row">
             <div>
-              <strong>WhatsApp Web (Prototype)</strong>
-              <p>web.whatsapp.com visible bubbles</p>
+              <strong>Messaging & Chat Web Apps</strong>
+              <p>Inspect visible bubbles in WhatsApp, Teams, and Slack web</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-adapter-whatsapp" />

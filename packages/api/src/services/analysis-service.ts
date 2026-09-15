@@ -18,9 +18,11 @@ import {
   AnalysisLifecycleManager,
   EvidenceEvent,
   redactUrl,
-  redactSecrets
+  redactSecrets,
+  ThreatIntelReport
 } from "@threatlens/contracts";
 import { ScopeService } from "./scope-service.js";
+import { VirusTotalService } from "./virustotal-service.js";
 
 export interface AnalysisServiceResult {
   analysis?: Analysis;
@@ -37,6 +39,7 @@ export interface AnalysisServiceOptions {
   executionDelayMs?: number;
   autoRun?: boolean;
   fixtureBaseUrl?: string;
+  virusTotalService?: VirusTotalService;
 }
 
 interface ProfileObservation {
@@ -95,10 +98,12 @@ export class AnalysisService {
   private lifecycles = new Map<string, AnalysisLifecycleManager>();
   private eventListeners = new Map<string, Set<(event: EvidenceEvent) => void>>();
   private runningTimers = new Map<string, NodeJS.Timeout>();
+  private runtimeVtKeys = new Map<string, string>();
   private scopeService: ScopeService;
   private executionDelayMs: number;
   private autoRun: boolean;
   private fixtureBaseUrl: string;
+  private virusTotalService: VirusTotalService;
 
   constructor(optionsOrScope: ScopeService | AnalysisServiceOptions) {
     if ("checkAuthorization" in optionsOrScope) {
@@ -106,17 +111,24 @@ export class AnalysisService {
       this.executionDelayMs = 150;
       this.autoRun = true;
       this.fixtureBaseUrl = process.env.FIXTURE_SERVER_URL || "http://127.0.0.1:4001";
+      this.virusTotalService = new VirusTotalService();
     } else {
       this.scopeService = optionsOrScope.scopeService;
       this.executionDelayMs = optionsOrScope.executionDelayMs ?? 150;
       this.autoRun = optionsOrScope.autoRun ?? true;
       this.fixtureBaseUrl = optionsOrScope.fixtureBaseUrl || process.env.FIXTURE_SERVER_URL || "http://127.0.0.1:4001";
+      this.virusTotalService = optionsOrScope.virusTotalService || new VirusTotalService();
     }
+  }
+
+  public async getThreatIntel(target: string, apiKey?: string): Promise<ThreatIntelReport> {
+    return this.virusTotalService.lookup(target, apiKey);
   }
 
   public createAnalysis(
     rawInput: unknown,
-    tenantId: string = "tenant-default"
+    tenantId: string = "tenant-default",
+    runtimeVtKey?: string
   ): AnalysisServiceResult {
     // 1. Schema Validation
     const parsedInput = CreateAnalysisInputSchema.safeParse(rawInput);
@@ -219,6 +231,11 @@ export class AnalysisService {
 
     AnalysisSchema.parse(analysis);
     this.analyses.set(id, analysis);
+
+    const effectiveVtKey = runtimeVtKey || (rawInput as any)?.virusTotalApiKey;
+    if (effectiveVtKey) {
+      this.runtimeVtKeys.set(id, effectiveVtKey);
+    }
 
     // 5. Initialize Lifecycle & Emit Real Initial Events
     const lifecycle = new AnalysisLifecycleManager(id, requestedMode, "queued");
@@ -456,8 +473,35 @@ export class AnalysisService {
       // --- Stage B: URL Profiles & Cloaking Inspection ---
       let targetUrl: URL | null = null;
       let isFixture = false;
+      let threatIntel: ThreatIntelReport | undefined;
 
       if (input.url) {
+        const vtKey = this.runtimeVtKeys.get(id);
+        try {
+          threatIntel = await this.virusTotalService.lookup(input.url, vtKey);
+          if (threatIntel) {
+            const ev = this.emit(id, {
+              eventType: "threat_intel.received",
+              sourceRef: threatIntel.provider === "virustotal" ? "virustotal_v3_api" : "threat_intel_engine",
+              destinationRedacted: redactUrl(input.url),
+              coverageSource: "threat_intelligence",
+              fieldCategories: threatIntel.threatCategories
+            });
+
+            if (threatIntel.stats.malicious >= 3 || threatIntel.score >= 50) {
+              concern = true;
+              reasons.unshift({
+                text: `Threat Intelligence (${threatIntel.provider === "virustotal" ? "VirusTotal v3 Live" : "Reputation Engine"}): ${threatIntel.stats.malicious} of ${threatIntel.stats.malicious + threatIntel.stats.suspicious + threatIntel.stats.harmless + threatIntel.stats.undetected} security vendors flagged this target as malicious / suspicious (${threatIntel.threatCategories.join(", ")}).`,
+                evidenceIds: [ev.id]
+              });
+            } else if (threatIntel.stats.malicious === 0 && threatIntel.score < 20 && !concern) {
+              expectedFlow = true;
+            }
+          }
+        } catch {
+          // Keep resilient
+        }
+
         try {
           targetUrl = new URL(input.url);
           isFixture = this.isFixtureTarget(targetUrl);
@@ -661,10 +705,14 @@ export class AnalysisService {
             coverage.brandVerification = "complete";
             try {
               const geminiModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+              const intelSummary = threatIntel
+                ? `Threat Intelligence (${threatIntel.provider}): ${threatIntel.stats.malicious}/${threatIntel.stats.malicious + threatIntel.stats.suspicious + threatIntel.stats.harmless + threatIntel.stats.undetected} engines flagged malicious (${threatIntel.threatCategories.join(", ")}). Score: ${threatIntel.score}/100.`
+                : "";
               const prompt = `You are ThreatLens AI, an expert cybersecurity threat intelligence analyst.
 Assess this suspicious communication for cyber deception:
 Message: "${input.message || ""}"
 Destination URL: "${input.url || ""}"
+${intelSummary}
 
 In 1-2 concise sentences, provide:
 1. Threat evaluation (credential harvesting, brand spoofing, urgent coercion, or legitimate content)
@@ -862,6 +910,7 @@ In 1-2 concise sentences, provide:
           ? ["Proceed normally through verified institutional channels."]
           : ["Verify unexpected links through a known, separate channel before entering information."],
         limitations,
+        threatIntel,
         createdAt: new Date().toISOString()
       };
 

@@ -3,43 +3,49 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ThreatLens — Security Operations & Threat Intelligence</title>
+  <title>ThreatLens / Threat Intelligence & SOC Forensics</title>
   <link rel="stylesheet" href="src/app.css">
+  <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,600,500&f[]=satoshi@700,500,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 </head>
-<body class="dark-theme">
+<body class="telemetry-theme">
   <!-- Top Navigation & Live Telemetry Bar -->
   <header class="app-header">
     <div class="header-container">
       <div class="brand">
-        <div class="logo-wrapper">
-          <span class="logo-shield">🛡️</span>
+        <div class="logo-box">
+          <span class="logo-glyph">TL</span>
           <span class="pulse-indicator"></span>
         </div>
         <div>
           <div class="brand-title-row">
             <h1 class="brand-title">ThreatLens</h1>
-            <span class="version-tag">SOC v1.2</span>
+            <span class="version-tag">SOC FORENSICS v2.0</span>
           </div>
-          <span class="brand-sub">Evidence-Backed Security Analysis & Forensic Investigation</span>
+          <span class="brand-sub">Multi-Profile Detonation · VirusTotal v3 · Gemini 3.8 Flash · STIX 2.1</span>
         </div>
       </div>
 
       <div class="header-telemetry">
         <div class="service-pill" title="ThreatLens Core API Gateway">
           <span class="dot dot-green"></span>
-          <span id="api-status-badge">API Live (3001)</span>
+          <span id="api-status-badge">API · 3001 Live</span>
         </div>
-        <div class="service-pill" title="Controlled Multi-Profile Fixture Lab">
-          <span class="dot dot-cyan"></span>
-          <span>Lab (4001)</span>
+        <div class="service-pill" title="VirusTotal v3 Multi-Engine Threat Intelligence">
+          <span class="dot dot-blue"></span>
+          <span id="vt-status-badge">VirusTotal Engine</span>
         </div>
-        <div class="service-pill" title="Gemini 3.8 Flash Threat Intelligence Engine">
+        <div class="service-pill" title="Gemini 3.8 Flash Autonomous Reasoning">
           <span class="dot dot-purple"></span>
           <span id="gemini-status-badge">Gemini 3.8 Flash</span>
         </div>
+        <button id="btn-open-vt-modal" class="btn btn-secondary btn-icon-label" title="Configure VirusTotal API Key">
+          <span>⚙️ VT Config</span>
+          <span id="vt-key-indicator" class="indicator-dot"></span>
+        </button>
         <button id="btn-open-cases" class="btn btn-secondary btn-icon-label" title="View Saved Incident Investigations">
           <span>📁 Casebook</span>
           <span id="cases-count-badge" class="counter-badge">0</span>
@@ -56,78 +62,46 @@
       <section class="card intake-card">
         <div class="card-header-row">
           <div>
-            <div class="section-tag">INVESTIGATION INTAKE</div>
-            <h2 class="section-title">New Investigation</h2>
-            <p class="subtitle">Analyze suspicious links, credentials harvesting traps, and social engineering lures through isolated headless inspection.</p>
+            <div class="section-tag">SECURITY OPERATIONS / INTAKE</div>
+            <h2 class="section-title">New Investigation / Threat Detonation</h2>
+            <p class="subtitle">Submit candidate URLs, suspicious domains, or social engineering lures for multi-profile headless sandboxing, VirusTotal multi-engine scanning, and Gemini AI synthesis.</p>
           </div>
           <div class="safe-badge">
             <span class="lock-icon">🔒</span>
-            <span>Egress-Isolated Boundary</span>
+            <span>Egress-Contained Sandboxing</span>
           </div>
         </div>
 
-        <!-- Scenario Categories -->
-        <div class="presets-container">
-          <div class="presets-header">
-            <span class="preset-label">Test Scenarios & Attack Vectors:</span>
-            <span class="preset-hint">Click any scenario to pre-fill test parameters</span>
-          </div>
+        <!-- Collapsible Archetype Reference -->
+        <div class="archetype-drawer-toggle">
+          <button type="button" id="btn-toggle-archetypes" class="archetype-toggle-btn">
+            <span class="toggle-icon">▸</span>
+            <span>Inspect Threat Archetype Presets (Reference Scenarios)</span>
+          </button>
+        </div>
 
-          <div class="scenario-category">
-            <span class="cat-label">🚨 Credential Harvesting & Deception:</span>
-            <div class="scenario-buttons">
-              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
-                🎓 Scholarship Phish
-              </button>
-              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
-                🎭 Cloaked Evasion
-              </button>
-              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
-                🏦 Bank Brand Clone
-              </button>
-              <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/credential-harvest" data-msg="Single Sign-On Security Alert: Your institutional session has expired. Re-authenticate credentials and MFA token.">
-                🔑 SSO Credential Trap
-              </button>
-            </div>
-          </div>
-
-          <div class="scenario-category">
-            <span class="cat-label">💸 Financial & Executive Scams:</span>
-            <div class="scenario-buttons">
-              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/payment-fraud" data-msg="FINAL NOTICE: Unpaid departmental vendor invoice #INV-2026-8891 of $14,850 is past due. Immediate wire authorization required.">
-                💳 Wire Invoice Scam
-              </button>
-              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/gift-card-scam" data-msg="Congratulations Student! You have been selected to receive a $500 Visa Voucher. Enter PIN to claim.">
-                🎁 $500 Reward Scam
-              </button>
-              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/ceo-fraud" data-msg="CONFIDENTIAL: From Office of the Chancellor. Urgent priority request, please reply with your mobile number immediately.">
-                👔 Chancellor Whaling
-              </button>
-            </div>
-          </div>
-
-          <div class="scenario-category">
-            <span class="cat-label">⚠️ Technical Exploits & Verified Baselines:</span>
-            <div class="scenario-buttons">
-              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/fake-update" data-msg="CRITICAL: Browser zero-day vulnerability CVE-2026-9812 detected. Install hotfix patch immediately.">
-                ⚙️ Fake Browser Update
-              </button>
-              <button type="button" class="preset-btn btn-warning" data-url="http://localhost:4001/fixtures/qr-phish" data-msg="University IT: Authenticator server upgrade. Re-sync your 2FA authenticator QR code now.">
-                📱 2FA QR Phish
-              </button>
-              <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
-                ✅ Benign Library Portal
-              </button>
-              <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-research" data-msg="Systems & Cybersecurity Research Group: Weekly reading group seminar on Friday at 2:00 PM in CS 304.">
-                🔬 Research Group Portal
-              </button>
-              <button type="button" class="preset-btn btn-danger" data-url="https://netmirror.app/watch/stream-player" data-msg="Watch HD streaming movies online free. Turn off adblocker and press Allow on robot verification prompt to continue.">
-                🎬 Netmirror Streaming Trap
-              </button>
-              <a href="http://localhost:4001/fixtures/samples" target="_blank" class="preset-btn btn-lab-gallery">
-                🧪 Fixtures Lab Gallery ↗
-              </a>
-            </div>
+        <div id="archetypes-container" class="presets-container" style="display: none;">
+          <div class="archetypes-grid">
+            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/scholarship" data-msg="URGENT: Your student scholarship disbursement of $2,500 is pending. Verify your campus password within 2 hours.">
+              <span class="preset-title">🎓 Scholarship Credential Phish</span>
+              <span class="preset-desc">Coercive urgency + credential harvesting form</span>
+            </button>
+            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/cloaked" data-msg="Security notice: Please re-authenticate your account on mobile to confirm enrollment.">
+              <span class="preset-title">🎭 Mobile-Cloaked Evasion</span>
+              <span class="preset-desc">403 to crawlers / credential trap to mobile UA</span>
+            </button>
+            <button type="button" class="preset-btn btn-danger" data-url="http://localhost:4001/fixtures/brand-clone" data-msg="State Federal Bank: Unusual activity detected. Please sign in to verify your account identity.">
+              <span class="preset-title">🏦 Bank Brand Typosquat</span>
+              <span class="preset-desc">High-fidelity brand spoof outside registered domain</span>
+            </button>
+            <button type="button" class="preset-btn btn-danger" data-url="https://netmirror.app/watch/stream-player" data-msg="Watch HD streaming movies online free. Turn off adblocker and press Allow on robot verification prompt to continue.">
+              <span class="preset-title">🎬 Netmirror Streaming Trap</span>
+              <span class="preset-desc">Clickjacking overlay, popunder, deceptive ad hops</span>
+            </button>
+            <button type="button" class="preset-btn btn-success" data-url="http://localhost:4001/fixtures/benign-portal" data-msg="University Library: Your requested book hold is ready for pickup at the main library desk.">
+              <span class="preset-title">✅ Verified Benign Portal</span>
+              <span class="preset-desc">Legitimate institutional content / clean baseline</span>
+            </button>
           </div>
         </div>
 
@@ -136,22 +110,22 @@
           <div class="form-grid">
             <div class="form-group url-group">
               <div class="label-row">
-                <label for="input-url">Destination URL</label>
+                <label for="input-url">Destination URL, Domain, or IP Address</label>
                 <span class="format-badge">HTTP / HTTPS</span>
               </div>
               <div class="input-with-icon">
                 <span class="input-icon">🔗</span>
-                <input type="text" id="input-url" placeholder="http://localhost:4001/fixtures/scholarship or https://suspicious-link.test/auth" autocomplete="off" />
+                <input type="text" id="input-url" placeholder="https://suspicious-target.com/login, netmirror.app, or domain" autocomplete="off" />
               </div>
-              <span class="input-hint">Controlled fixture environments are inspected. Public URLs fail closed safely by design to prevent SSRF.</span>
+              <span class="input-hint">Target is analyzed through multi-profile headless sandboxing, VirusTotal threat intelligence, and brand canonical verification.</span>
             </div>
 
             <div class="form-group msg-group">
               <div class="label-row">
-                <label for="input-message">Visible Message Excerpt (Email, Chat, SMS)</label>
+                <label for="input-message">Visible Message / Email Headers / Phishing Excerpt (Optional)</label>
                 <span class="format-badge">Auto-Sanitized</span>
               </div>
-              <textarea id="input-message" rows="3" placeholder="Paste the message excerpt containing the urgency prompt, credential request, or phishing hook..."></textarea>
+              <textarea id="input-message" rows="3" placeholder="Paste the email headers, SMS body, or social engineering hook..."></textarea>
               <span class="input-hint">Zero private tokens retained: Sensitive credentials, phone numbers, and secrets are automatically redacted on ingestion.</span>
             </div>
           </div>
@@ -163,15 +137,15 @@
                 <label class="radio-card">
                   <input type="radio" name="requestedMode" value="passive" checked />
                   <div class="radio-card-body">
-                    <strong>Passive Headless Inspection</strong>
-                    <p>Multi-profile observation & cloaking detection without active injection</p>
+                    <strong>Autonomous Headless Detonation & Intel</strong>
+                    <p>Multi-profile observation, cloaking differential, VirusTotal lookup, and Gemini ATT&CK mapping</p>
                   </div>
                 </label>
                 <label class="radio-card">
                   <input type="radio" name="requestedMode" value="authorized_fixture_probe" />
                   <div class="radio-card-body">
-                    <strong>Authorized Synthetic Canary Lab</strong>
-                    <p>Inject scoped <code>TL-CANARY-*</code> tokens to audit credential receiver egress</p>
+                    <strong>Authorized Synthetic Canary Audit</strong>
+                    <p>Inject scoped <code>TL-CANARY-*</code> credentials to audit unauthorized egress exfiltration</p>
                   </div>
                 </label>
               </div>
@@ -190,10 +164,10 @@
           <div class="form-actions-bar">
             <button type="submit" id="btn-start-analysis" class="btn btn-primary btn-lg">
               <span class="btn-icon">⚡</span>
-              <span>Launch Investigation</span>
+              <span>Launch SOC Investigation</span>
             </button>
             <button type="button" id="btn-cancel-analysis" class="btn btn-danger btn-lg" style="display: none;">
-              <span>Cancel Investigation</span>
+              <span>✕ Cancel Investigation</span>
             </button>
           </div>
         </form>
@@ -218,17 +192,17 @@
           <div class="step-line"></div>
           <div class="step-node" id="step-observing">
             <div class="step-circle"><span class="step-num">2</span></div>
-            <div class="step-label">Observing</div>
+            <div class="step-label">Multi-Profile</div>
           </div>
           <div class="step-line"></div>
           <div class="step-node" id="step-comparing">
             <div class="step-circle"><span class="step-num">3</span></div>
-            <div class="step-label">Profile Diff</div>
+            <div class="step-label">Cloaking Diff</div>
           </div>
           <div class="step-line"></div>
           <div class="step-node" id="step-probing">
             <div class="step-circle"><span class="step-num">4</span></div>
-            <div class="step-label">Canary Probe</div>
+            <div class="step-label">Threat Intel</div>
           </div>
           <div class="step-line"></div>
           <div class="step-node" id="step-assessing">
@@ -282,12 +256,48 @@
           </div>
         </div>
 
+        <!-- Section: VirusTotal & Multi-Engine Threat Intelligence (NEW) -->
+        <div id="vt-threat-intel-section" class="report-section vt-intelligence-card">
+          <div class="section-title-wrap">
+            <div class="vt-title-row">
+              <span class="vt-icon">🌐</span>
+              <h4>VirusTotal v3 & Multi-Engine Threat Intelligence</h4>
+            </div>
+            <span id="vt-provider-badge" class="vt-engine-badge">VirusTotal Feed</span>
+          </div>
+
+          <div class="vt-summary-bar">
+            <div class="vt-stats-header">
+              <span id="vt-detection-count" class="vt-detection-highlight">0 / 0 Security Vendors Flagged Malicious</span>
+              <span id="vt-reputation-score" class="vt-reputation-text">Community Reputation: 0</span>
+            </div>
+            <div class="vt-ratio-track">
+              <div id="vt-ratio-malicious" class="vt-ratio-bar vt-bar-red" style="width: 0%;"></div>
+              <div id="vt-ratio-suspicious" class="vt-ratio-bar vt-bar-amber" style="width: 0%;"></div>
+              <div id="vt-ratio-clean" class="vt-ratio-bar vt-bar-green" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <div class="vt-engines-grid" id="vt-engines-container">
+            <!-- Dynamic engine badges -->
+          </div>
+
+          <div class="vt-footer-row">
+            <div class="vt-categories" id="vt-categories-container">
+              <!-- Threat category badges -->
+            </div>
+            <a id="vt-permalink-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm vt-external-btn" style="display: none;">
+              <span>View Full VirusTotal Analysis ↗</span>
+            </a>
+          </div>
+        </div>
+
         <!-- Section: Gemini 3.8 Flash AI Copilot -->
         <div id="ai-insight-section" class="report-section ai-intelligence-card">
           <div class="ai-header">
             <div class="ai-title-wrap">
               <span class="ai-sparkle">✨</span>
-              <h4>Gemini 3.8 Flash Threat Intelligence</h4>
+              <h4>Gemini 3.8 Flash Threat Intelligence Synthesis</h4>
             </div>
             <span class="ai-engine-tag">Autonomous Synthesis</span>
           </div>
@@ -300,9 +310,9 @@
         <div id="profile-comparison-section" class="report-section">
           <div class="section-title-wrap">
             <h4>Multi-Profile Differential Matrix (Anti-Analysis & Cloaking Detection)</h4>
-            <span class="section-badge">Headless Browser Multi-Agent</span>
+            <span class="section-badge">Headless Multi-Agent</span>
           </div>
-          <p class="section-desc">Controlled side-by-side inspection across crawler, desktop, and mobile user-agents to uncover deceptive redirects or credential cloaking.</p>
+          <p class="section-desc">Side-by-side inspection across crawler, desktop, and mobile user-agents to uncover deceptive redirects or credential cloaking.</p>
 
           <div class="table-container">
             <table class="forensic-table">
@@ -324,7 +334,7 @@
           <div id="cloaking-alert-box" class="cloaking-banner" style="display: none;">
             <div class="cloaking-icon">⚠️</div>
             <div>
-              <strong>Adversarial Cloaking Detected:</strong>
+              <strong>Adversarial Anti-Analysis Cloaking Detected [MITRE T1027]:</strong>
               <span id="cloaking-alert-text">Differential content was observed between automated crawlers and mobile clients.</span>
             </div>
           </div>
@@ -339,19 +349,19 @@
           <div class="brand-grid">
             <div class="brand-tile">
               <span class="tile-label">Claimed Entity:</span>
-              <span id="brand-claimed-name" class="tile-val">—</span>
+              <span id="brand-claimed-name" class="tile-val">/</span>
             </div>
             <div class="brand-tile">
               <span class="tile-label">Observed Target Host:</span>
-              <code id="brand-observed-host" class="tile-val code-val">—</code>
+              <code id="brand-observed-host" class="tile-val code-val">/</code>
             </div>
             <div class="brand-tile">
               <span class="tile-label">Official Registered Hosts:</span>
-              <span id="brand-canonical-domains" class="tile-val">—</span>
+              <span id="brand-canonical-domains" class="tile-val">/</span>
             </div>
             <div class="brand-tile">
               <span class="tile-label">Relationship Result:</span>
-              <span id="brand-eval-badge" class="badge">—</span>
+              <span id="brand-eval-badge" class="badge">/</span>
             </div>
           </div>
         </div>
@@ -446,6 +456,36 @@
       </div>
     </div>
   </aside>
+
+  <!-- VirusTotal Configuration Modal -->
+  <div id="vt-config-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="modal-icon">⚙️</span>
+          <h3>VirusTotal v3 Threat Intelligence Configuration</h3>
+        </div>
+        <button type="button" id="btn-close-vt-modal" class="btn-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Configure a VirusTotal API key to enable live, real-time queries against 70+ antivirus engines and global domain threat feeds.
+        </p>
+        <div class="form-group">
+          <label for="input-vt-api-key">VirusTotal API Key (v3)</label>
+          <input type="password" id="input-vt-api-key" placeholder="Paste your 64-character VirusTotal API Key" autocomplete="off" />
+          <span class="input-hint">Key is saved securely in your browser's local session and transmitted via encrypted headers. When empty, ThreatLens uses its integrated heuristic threat feed.</span>
+        </div>
+        <div class="modal-status-box" id="vt-modal-status">
+          <span class="status-indicator-text">Current Mode: Integrated Threat Intelligence Feed</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-clear-vt-key" class="btn btn-secondary">Clear Key</button>
+        <button type="button" id="btn-save-vt-key" class="btn btn-primary">Save Configuration</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="dist/app.js"></script>
 </body>

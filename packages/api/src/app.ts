@@ -41,8 +41,9 @@ export function createApp(services: AppServices = {}): Express {
   app.post("/api/v1/analyses", (req: Request, res: Response) => {
     const requestId = (req as any).requestId;
     const tenantId = (req.headers["x-tenant-id"] as string) || "tenant-fixture-local";
+    const vtKey = (req.headers["x-virustotal-key"] as string) || (req.body as any)?.virusTotalApiKey;
 
-    const result = analysisService.createAnalysis(req.body, tenantId);
+    const result = analysisService.createAnalysis(req.body, tenantId, vtKey);
 
     if (result.error) {
       res.status(400).json({
@@ -59,6 +60,24 @@ export function createApp(services: AppServices = {}): Express {
       eventsUrl: result.eventsUrl,
       createdAt: result.analysis!.createdAt
     });
+  });
+
+  // GET /api/v1/threat-intel/lookup - Query VirusTotal / Heuristic Threat Intelligence
+  app.get("/api/v1/threat-intel/lookup", async (req: Request, res: Response) => {
+    const requestId = (req as any).requestId;
+    const target = String(req.query.target || "");
+    if (!target) {
+      res.status(400).json({ requestId, error: "Target URL or domain query parameter is required." });
+      return;
+    }
+
+    const vtKey = (req.headers["x-virustotal-key"] as string) || (req.query.apiKey as string);
+    try {
+      const intel = await analysisService.getThreatIntel(target, vtKey);
+      res.json({ requestId, intel });
+    } catch (err) {
+      res.status(500).json({ requestId, error: (err as Error).message });
+    }
   });
 
   // GET /api/v1/analyses/:id - Read state, status, and current assessment

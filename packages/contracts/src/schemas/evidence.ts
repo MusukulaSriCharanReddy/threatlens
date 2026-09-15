@@ -11,6 +11,7 @@ export const EventTypeSchema = z.enum([
   "profile.difference_found",
   "brand.candidate_found",
   "brand.relationship_checked",
+  "threat_intel.received",
   "probe.skipped",
   "probe.attempt_observed",
   "probe.blocked",

@@ -119,18 +119,8 @@ async function requestTabScan(): Promise<void> {
   const isDashboard = url.includes(":3000") || url.includes(":3002");
   if (isDashboard) {
     siteAdapterBadge.textContent = "ThreatLens Web Console";
-    showEmptyWithAction(
-      "You are viewing the ThreatLens Web Dashboard. Switch to a target website or Synthetic Inbox tab to inspect messages.",
-      "Open Synthetic Inbox Fixture",
-      async () => {
-        const tabs = await chrome.tabs.query({});
-        const fixtureTab = tabs.find(t => t.url?.includes(":4001/fixtures/"));
-        if (fixtureTab?.id) {
-          await chrome.tabs.update(fixtureTab.id, { active: true });
-        } else {
-          await chrome.tabs.create({ url: "http://localhost:4001/fixtures/synthetic-inbox" });
-        }
-      }
+    showEmpty(
+      "ThreatLens Copilot Active. Navigate to any website, webmail tab, or message portal to monitor in-context threats."
     );
     return;
   }
@@ -139,12 +129,8 @@ async function requestTabScan(): Promise<void> {
   if (!adapter) {
     const host = (() => { try { return new URL(url).hostname; } catch { return ""; } })();
     siteAdapterBadge.textContent = "Unsupported protocol";
-    showEmptyWithAction(
-      host ? `ThreatLens is not active on ${host}.` : "This protocol (e.g. chrome://) cannot be inspected.",
-      "Open Synthetic Inbox",
-      () => {
-        void chrome.tabs.create({ url: "http://localhost:4001/fixtures/synthetic-inbox" });
-      }
+    showEmpty(
+      host ? `ThreatLens is not active on ${host}.` : "This protocol (e.g. chrome://) cannot be inspected."
     );
     return;
   }
@@ -292,7 +278,11 @@ async function pollAnalysis(id: string): Promise<void> {
 
       if (assessment) {
         const reason = assessment.reasons?.[0]?.text || "Analysis completed with the coverage shown in the report.";
-        invMessageText.textContent = `${reason} ${assessment.limitations?.[0] || ""}`.trim();
+        const intel = (assessment as any)?.threatIntel;
+        const intelText = intel
+          ? `[Threat Intel: ${intel.stats.malicious}/${intel.stats.malicious + intel.stats.suspicious + intel.stats.harmless + intel.stats.undetected} engines flagged malicious] `
+          : "";
+        invMessageText.textContent = `${intelText}${reason} ${assessment.limitations?.[0] || ""}`.trim();
         btnOpenWebReport.style.display = "block";
         btnOpenWebReport.onclick = () => {
           chrome.tabs.create({ url: `http://localhost:3000/?analysisId=${encodeURIComponent(id)}` });

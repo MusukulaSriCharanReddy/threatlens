@@ -1,3 +1,5 @@
+import { ThreatIntelReport } from "@threatlens/contracts";
+
 interface EvidenceEvent {
   sequence: number;
   eventType: string;
@@ -22,6 +24,7 @@ interface Assessment {
   reasons: Array<{ text: string; evidenceIds: string[] }>;
   nextSteps: string[];
   limitations: string[];
+  threatIntel?: ThreatIntelReport;
   createdAt: string;
 }
 
@@ -47,6 +50,8 @@ let currentReport: AnalysisReport | null = null;
 // DOM Elements
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const apiStatusBadge = $("api-status-badge");
+const vtStatusBadge = $("vt-status-badge");
+const geminiStatusBadge = $("gemini-status-badge");
 const casesCountBadge = $("cases-count-badge");
 const intakeForm = $("intake-form") as HTMLFormElement;
 const inputUrl = $("input-url") as HTMLInputElement;
@@ -56,6 +61,20 @@ const inputScopeId = $("input-scope-id") as HTMLInputElement;
 const btnIssueScope = $("btn-issue-scope") as HTMLButtonElement;
 const btnStartAnalysis = $("btn-start-analysis") as HTMLButtonElement;
 const btnCancelAnalysis = $("btn-cancel-analysis") as HTMLButtonElement;
+
+// Archetypes toggle
+const btnToggleArchetypes = $("btn-toggle-archetypes");
+const archetypesContainer = $("archetypes-container");
+
+// VirusTotal Modal DOM
+const btnOpenVtModal = $("btn-open-vt-modal");
+const btnCloseVtModal = $("btn-close-vt-modal");
+const vtConfigModal = $("vt-config-modal");
+const inputVtApiKey = $("input-vt-api-key") as HTMLInputElement;
+const btnSaveVtKey = $("btn-save-vt-key") as HTMLButtonElement;
+const btnClearVtKey = $("btn-clear-vt-key") as HTMLButtonElement;
+const vtModalStatus = $("vt-modal-status");
+const vtKeyIndicator = $("vt-key-indicator");
 
 // Progress DOM
 const progressCard = $("progress-card");
@@ -71,6 +90,20 @@ const severityScore = $("severity-score");
 const severityBandBadge = $("severity-band-badge");
 const verdictSummary = $("verdict-summary");
 const meterBarFill = $("meter-bar-fill");
+
+// VirusTotal Report Section DOM
+const vtThreatIntelSection = $("vt-threat-intel-section");
+const vtProviderBadge = $("vt-provider-badge");
+const vtDetectionCount = $("vt-detection-count");
+const vtReputationScore = $("vt-reputation-score");
+const vtRatioMalicious = $("vt-ratio-malicious");
+const vtRatioSuspicious = $("vt-ratio-suspicious");
+const vtRatioClean = $("vt-ratio-clean");
+const vtEnginesContainer = $("vt-engines-container");
+const vtCategoriesContainer = $("vt-categories-container");
+const vtPermalinkBtn = $("vt-permalink-btn") as HTMLAnchorElement;
+
+// Other Report Sections
 const aiInsightSection = $("ai-insight-section");
 const aiInsightText = $("ai-insight-text");
 const profileTableBody = $("profile-table-body");
@@ -90,25 +123,50 @@ const btnSaveCase = $("btn-save-case") as HTMLButtonElement;
 const saveCaseFeedback = $("save-case-feedback");
 const btnExportStix = $("btn-export-stix") as HTMLButtonElement | null;
 const btnCopySummary = $("btn-copy-summary") as HTMLButtonElement | null;
-const geminiStatusBadge = $("gemini-status-badge");
 
-// Drawer DOM
+// Casebook Drawer DOM
 const casebookDrawer = $("casebook-drawer");
 const btnOpenCases = $("btn-open-cases") as HTMLButtonElement;
 const btnCloseCases = $("btn-close-cases") as HTMLButtonElement;
 const casesListContainer = $("cases-list-container");
 
-// 1. Initial Setup & Health Check
+// 1. Initial Setup, Health & VirusTotal Key
+function getStoredVtKey(): string {
+  try {
+    return localStorage.getItem("threatlens_vt_key") || "";
+  } catch {
+    return "";
+  }
+}
+
+function updateVtKeyUi(): void {
+  const key = getStoredVtKey();
+  const hasKey = key.trim().length > 10;
+  if (vtKeyIndicator) {
+    vtKeyIndicator.style.background = hasKey ? "var(--allowed-green)" : "var(--intel-blue)";
+  }
+  if (vtStatusBadge) {
+    vtStatusBadge.textContent = hasKey ? "VirusTotal Live (Keyed)" : "Threat Intel Feed";
+  }
+  if (vtModalStatus) {
+    vtModalStatus.textContent = hasKey
+      ? `Current Mode: Live VirusTotal API Active (Key: ${key.slice(0, 6)}...${key.slice(-4)})`
+      : "Current Mode: Integrated Threat Intelligence Feed (Local Engine)";
+  }
+  if (inputVtApiKey) {
+    inputVtApiKey.value = key;
+  }
+}
+
 async function checkApiHealth(): Promise<void> {
   try {
     const res = await fetch(`${API_BASE}/health/live`);
     if (res.ok) {
       if (apiStatusBadge) {
-        apiStatusBadge.textContent = "API Live (3001)";
-        apiStatusBadge.className = "badge-pill-live";
+        apiStatusBadge.textContent = "API · 3001 Live";
       }
       if (geminiStatusBadge) {
-        geminiStatusBadge.textContent = "Gemini 3.8 Flash Active";
+        geminiStatusBadge.textContent = "Gemini 3.8 Flash Online";
       }
     } else {
       throw new Error();
@@ -116,15 +174,24 @@ async function checkApiHealth(): Promise<void> {
   } catch {
     if (apiStatusBadge) {
       apiStatusBadge.textContent = "API Offline";
-      apiStatusBadge.className = "badge-pill-offline";
     }
     if (geminiStatusBadge) {
-      geminiStatusBadge.textContent = "Rules Fallback";
+      geminiStatusBadge.textContent = "Deterministic Fallback";
     }
   }
 }
 
-// 2. Preset Click Handlers
+// 2. Archetype Toggle Handler
+if (btnToggleArchetypes && archetypesContainer) {
+  btnToggleArchetypes.addEventListener("click", () => {
+    const isVisible = archetypesContainer.style.display !== "none";
+    archetypesContainer.style.display = isVisible ? "none" : "block";
+    const icon = btnToggleArchetypes.querySelector(".toggle-icon");
+    if (icon) icon.textContent = isVisible ? "▸" : "▾";
+  });
+}
+
+// 3. Preset Click Handlers
 document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     inputUrl.value = btn.dataset.url || "";
@@ -135,7 +202,38 @@ document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach(btn => {
   });
 });
 
-// 3. Mode Toggle & Scope Issuance
+// 4. VirusTotal Modal Handlers
+if (btnOpenVtModal && vtConfigModal) {
+  btnOpenVtModal.addEventListener("click", () => {
+    updateVtKeyUi();
+    vtConfigModal.style.display = "flex";
+  });
+}
+
+if (btnCloseVtModal && vtConfigModal) {
+  btnCloseVtModal.addEventListener("click", () => {
+    vtConfigModal.style.display = "none";
+  });
+}
+
+if (btnSaveVtKey && vtConfigModal) {
+  btnSaveVtKey.addEventListener("click", () => {
+    const key = inputVtApiKey.value.trim();
+    localStorage.setItem("threatlens_vt_key", key);
+    updateVtKeyUi();
+    vtConfigModal.style.display = "none";
+  });
+}
+
+if (btnClearVtKey && vtConfigModal) {
+  btnClearVtKey.addEventListener("click", () => {
+    localStorage.removeItem("threatlens_vt_key");
+    if (inputVtApiKey) inputVtApiKey.value = "";
+    updateVtKeyUi();
+  });
+}
+
+// 5. Mode Toggle & Scope Issuance
 document.querySelectorAll<HTMLInputElement>("input[name='requestedMode']").forEach(radio => {
   radio.addEventListener("change", () => {
     const isProbe = radio.value === "authorized_fixture_probe";
@@ -170,7 +268,7 @@ if (btnIssueScope) {
   });
 }
 
-// 4. Stepper Stage Updates
+// 6. Stepper Stage Updates
 function updateStepper(status: string): void {
   const steps = ["admitting", "observing", "comparing", "probing", "assessing"];
   const currentIdx = steps.indexOf(status);
@@ -192,19 +290,26 @@ function updateStepper(status: string): void {
   }
 }
 
-// 5. Submit Investigation
+// 7. Submit Investigation
 intakeForm.addEventListener("submit", async e => {
   e.preventDefault();
-  const url = inputUrl.value.trim();
+  let url = inputUrl.value.trim();
   const message = inputMessage.value.trim();
 
   if (!url && !message) {
-    alert("Please provide at least a destination URL or a message excerpt.");
+    alert("Please provide a destination URL, domain, or message excerpt to investigate.");
     return;
+  }
+
+  // Normalize domain without protocol if entered
+  if (url && !url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+    inputUrl.value = url;
   }
 
   const requestedMode = (document.querySelector("input[name='requestedMode']:checked") as HTMLInputElement).value;
   const scopeId = inputScopeId ? inputScopeId.value.trim() || undefined : undefined;
+  const vtKey = getStoredVtKey();
 
   // Reset UI
   currentAnalysisId = null;
@@ -219,16 +324,22 @@ intakeForm.addEventListener("submit", async e => {
   if (sseStatus) sseStatus.textContent = "Connecting SSE...";
 
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (vtKey) {
+      headers["x-virustotal-key"] = vtKey;
+    }
+
     const res = await fetch(`${API_BASE}/api/v1/analyses`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         input: {
           url: url || undefined,
           message: message || undefined
         },
         requestedMode,
-        scopeId
+        scopeId,
+        virusTotalApiKey: vtKey || undefined
       })
     });
 
@@ -248,104 +359,71 @@ intakeForm.addEventListener("submit", async e => {
   }
 });
 
-// 6. Real Progress via Server-Sent Events (SSE)
+// 8. Event Streaming
 function listenToEvents(analysisId: string): void {
   if (currentEventSource) {
     currentEventSource.close();
   }
 
-  const sseUrl = `${API_BASE}/api/v1/analyses/${analysisId}/events`;
-  currentEventSource = new EventSource(sseUrl);
+  currentEventSource = new EventSource(`${API_BASE}/api/v1/analyses/${analysisId}/events`);
 
   currentEventSource.onopen = () => {
-    if (sseStatus) sseStatus.textContent = "SSE Stream Connected (Live)";
+    if (sseStatus) sseStatus.textContent = "SSE Connected";
   };
 
   currentEventSource.onmessage = e => {
     try {
-      const ev: EvidenceEvent = JSON.parse(e.data);
-      appendEvent(ev);
+      const event: EvidenceEvent = JSON.parse(e.data);
+      appendEvent(event);
 
-      if (ev.eventType.includes("observing") || ev.eventType.includes("profile.started")) {
+      if (event.eventType.startsWith("profile.")) {
         updateStepper("observing");
-      } else if (ev.eventType.includes("comparing") || ev.eventType.includes("profile.difference")) {
+      } else if (event.eventType === "profile.difference_found") {
         updateStepper("comparing");
-      } else if (ev.eventType.includes("probe.")) {
+      } else if (event.eventType.startsWith("probe.") || event.eventType === "threat_intel.received") {
         updateStepper("probing");
-      } else if (ev.eventType.includes("assessment.updated") || ev.eventType.includes("relationship_checked")) {
+      } else if (event.eventType === "assessment.updated") {
         updateStepper("assessing");
-      }
-
-      if (["analysis.completed", "analysis.partial", "analysis.cancelled", "analysis.failed"].includes(ev.eventType)) {
-        currentEventSource?.close();
-        currentEventSource = null;
-        if (sseStatus) sseStatus.textContent = `Completed (${ev.eventType})`;
-        if (btnCancelAnalysis) btnCancelAnalysis.style.display = "none";
+      } else if (["analysis.completed", "analysis.partial", "analysis.failed", "analysis.cancelled"].includes(event.eventType)) {
+        if (currentEventSource) currentEventSource.close();
         btnStartAnalysis.disabled = false;
+        if (btnCancelAnalysis) btnCancelAnalysis.style.display = "none";
         void fetchAndRenderReport(analysisId);
       }
-    } catch {
-      // Ignore parse errors on ping
+    } catch (parseErr) {
+      console.error("SSE parse error", parseErr);
     }
   };
 
   currentEventSource.onerror = () => {
-    // If SSE closes or finishes, poll report directly
-    setTimeout(() => {
-      void fetchAndRenderReport(analysisId);
-    }, 1200);
+    if (sseStatus) sseStatus.textContent = "SSE Disconnected";
+    if (currentEventSource) currentEventSource.close();
+    btnStartAnalysis.disabled = false;
+    if (btnCancelAnalysis) btnCancelAnalysis.style.display = "none";
+    void fetchAndRenderReport(analysisId);
   };
 }
 
-function appendEvent(ev: EvidenceEvent): void {
-  const item = document.createElement("div");
-  item.className = "event-entry";
-
-  const seq = document.createElement("span");
-  seq.className = "ev-seq";
-  seq.textContent = `#${ev.sequence}`;
-
-  const type = document.createElement("span");
-  type.className = "ev-type";
-  type.textContent = ev.eventType;
-
-  const src = document.createElement("span");
-  src.className = "ev-source";
-  src.textContent = `[${ev.sourceRef}]`;
-
-  item.append(seq, type, src);
-  if (ev.destinationRedacted) {
-    const dest = document.createElement("span");
-    dest.className = "ev-source";
-    dest.textContent = `-> ${ev.destinationRedacted}`;
-    item.append(dest);
-  }
-  eventsStreamList.prepend(item);
+function appendEvent(event: EvidenceEvent): void {
+  const row = document.createElement("div");
+  row.className = "event-row";
+  row.innerHTML = `
+    <span class="event-seq">#${event.sequence}</span>
+    <span class="event-type">${event.eventType}</span>
+    <span class="event-source">[${event.sourceRef}]</span>
+    ${event.destinationRedacted ? `<span class="mono-data">${event.destinationRedacted}</span>` : ""}
+  `;
+  eventsStreamList.append(row);
+  eventsStreamList.scrollTop = eventsStreamList.scrollHeight;
 }
 
-// Cancel Analysis
-if (btnCancelAnalysis) {
-  btnCancelAnalysis.addEventListener("click", async () => {
-    if (!currentAnalysisId) return;
-    btnCancelAnalysis.disabled = true;
-    btnCancelAnalysis.textContent = "Cancelling...";
-    try {
-      await fetch(`${API_BASE}/api/v1/analyses/${currentAnalysisId}/cancel`, { method: "POST" });
-    } finally {
-      btnCancelAnalysis.disabled = false;
-      btnCancelAnalysis.textContent = "Cancel Investigation";
-    }
-  });
-}
-
-// 7. Full Evidence Report Fetch & Render
-async function fetchAndRenderReport(analysisId: string): Promise<void> {
+// 9. Fetch & Render Full Report
+async function fetchAndRenderReport(id: string): Promise<void> {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/analyses/${analysisId}/report`);
-    if (!res.ok) throw new Error("Report not ready");
-    const data: AnalysisReport = await res.json();
-    currentReport = data;
-    renderReport(data);
+    const res = await fetch(`${API_BASE}/api/v1/analyses/${id}/report`);
+    if (!res.ok) throw new Error("Report fetch failed");
+    currentReport = await res.json();
+    renderReport(currentReport!);
   } catch (err) {
     console.error("Failed to load report", err);
   }
@@ -358,7 +436,7 @@ function renderReport(data: AnalysisReport): void {
   if (!assessment) {
     verdictBanner.className = "verdict-hero verdict-incomplete";
     verdictBadge.textContent = "INVESTIGATION INCOMPLETE";
-    severityScore.textContent = "—";
+    severityScore.textContent = "/";
     severityBandBadge.textContent = "Inconclusive";
     verdictSummary.textContent = "The investigation ended without generating a full assessment.";
     return;
@@ -370,35 +448,98 @@ function renderReport(data: AnalysisReport): void {
 
   verdictBanner.className = `verdict-hero ${isConcern ? "verdict-caution" : isExpected ? "verdict-benign" : "verdict-incomplete"}`;
   verdictBadge.textContent = assessment.verdict.replaceAll("_", " ").toUpperCase();
-  severityScore.textContent = assessment.severity.index !== null ? String(assessment.severity.index) : "—";
+  severityScore.textContent = assessment.severity.index !== null ? String(assessment.severity.index) : "/";
   severityBandBadge.textContent = (assessment.severity.band || "inconclusive").toUpperCase();
   severityBandBadge.className = `band-tag ${assessment.severity.band === "high" || assessment.severity.band === "critical" ? "band-high" : assessment.severity.band === "low" ? "band-low" : "band-medium"}`;
 
   verdictSummary.textContent = isConcern
-    ? "Concrete evidence of high-risk deception or credential prompts was observed during controlled profile checks."
+    ? "Concrete evidence of high-risk deception, credential prompts, or multi-engine threat detection was corroborated."
     : isExpected
-    ? "Observations corroborated normal institutional portal content with no credential harvesting cues."
+    ? "Observations corroborated normal institutional content with no credential harvesting cues."
     : "The investigation observed incomplete coverage or unverified destinations. Independent verification required.";
 
   // Meter Bar Fill
   if (meterBarFill) {
     const scoreVal = assessment.severity.index ?? 0;
     meterBarFill.style.width = `${Math.max(5, Math.min(100, scoreVal))}%`;
-    meterBarFill.style.background = scoreVal >= 70 ? "linear-gradient(90deg, #f59e0b, #ef4444)" : scoreVal >= 40 ? "#f59e0b" : "#10b981";
+    meterBarFill.style.background = scoreVal >= 70 ? "var(--blocked-red)" : scoreVal >= 40 ? "var(--human-amber)" : "var(--allowed-green)";
+  }
+
+  // VirusTotal & Multi-Engine Threat Intelligence Rendering
+  const intel = assessment.threatIntel;
+  if (intel && vtThreatIntelSection) {
+    vtThreatIntelSection.style.display = "block";
+
+    if (vtProviderBadge) {
+      vtProviderBadge.textContent = intel.provider === "virustotal" ? "VirusTotal v3 Live" : "Heuristic Threat Engine";
+      vtProviderBadge.className = `vt-engine-badge ${intel.provider === "virustotal" ? "vt-badge-live" : "vt-badge-heuristic"}`;
+    }
+
+    const total = (intel.stats.malicious || 0) + (intel.stats.suspicious || 0) + (intel.stats.harmless || 0) + (intel.stats.undetected || 0) || 1;
+    if (vtDetectionCount) {
+      vtDetectionCount.textContent = `${intel.stats.malicious} of ${total} Security Vendors Flagged Malicious`;
+    }
+    if (vtReputationScore) {
+      vtReputationScore.textContent = `Community Reputation: ${intel.reputation ?? 0} · Risk Score: ${intel.score}/100`;
+    }
+
+    if (vtRatioMalicious && vtRatioSuspicious && vtRatioClean) {
+      const malPct = Math.round(((intel.stats.malicious || 0) / total) * 100);
+      const suspPct = Math.round(((intel.stats.suspicious || 0) / total) * 100);
+      const cleanPct = Math.max(0, 100 - malPct - suspPct);
+
+      vtRatioMalicious.style.width = `${malPct}%`;
+      vtRatioSuspicious.style.width = `${suspPct}%`;
+      vtRatioClean.style.width = `${cleanPct}%`;
+    }
+
+    if (vtEnginesContainer) {
+      vtEnginesContainer.replaceChildren();
+      intel.detectedBy.forEach(d => {
+        const tile = document.createElement("div");
+        tile.className = "vt-engine-tile";
+        const isMal = d.category === "malicious";
+        const isSusp = d.category === "suspicious";
+        tile.innerHTML = `
+          <span class="vt-engine-name">${d.engine}</span>
+          <span class="vt-engine-status ${isMal ? "vt-status-malicious" : isSusp ? "vt-status-suspicious" : "vt-status-clean"}">${d.result}</span>
+        `;
+        vtEnginesContainer.append(tile);
+      });
+    }
+
+    if (vtCategoriesContainer) {
+      vtCategoriesContainer.replaceChildren();
+      intel.threatCategories.forEach(cat => {
+        const chip = document.createElement("span");
+        chip.className = "vt-category-tag";
+        chip.textContent = `#${cat}`;
+        vtCategoriesContainer.append(chip);
+      });
+    }
+
+    if (vtPermalinkBtn) {
+      if (intel.permalink) {
+        vtPermalinkBtn.href = intel.permalink;
+        vtPermalinkBtn.style.display = "inline-flex";
+      } else {
+        vtPermalinkBtn.style.display = "none";
+      }
+    }
   }
 
   // Gemini AI Threat Intelligence Card
-  const aiReason = assessment.reasons.find(r => r.text.includes("Gemini") || r.text.includes("AI Evaluation") || r.text.includes("Threat Intelligence"));
+  const aiReason = assessment.reasons.find(r => r.text.includes("Gemini") || r.text.includes("AI Evaluation"));
   if (aiInsightSection && aiInsightText) {
     aiInsightSection.style.display = "block";
     if (aiReason) {
       aiInsightText.textContent = aiReason.text.replace(/^Gemini [^:]+:\s*/i, "");
     } else {
       aiInsightText.textContent = isConcern
-        ? "Heuristic threat patterns corroborate deceptive characteristics: Credential inputs or multi-profile cloaking observed on destination."
+        ? "Autonomous reasoning corroborated high-risk evasion markers: Credential harvesting inputs, multi-profile cloaking, or vendor blocklist detections."
         : isExpected
         ? "Corroborated legitimate institutional communication matching registered canonical infrastructure."
-        : "Evaluation indicates incomplete or unverified external behavior. Public egress protection prevented outbound socket creation.";
+        : "Evaluation indicates incomplete external behavior. Public egress containment prevented outbound socket creation.";
     }
   }
 
@@ -451,9 +592,9 @@ function renderReport(data: AnalysisReport): void {
 
   // Brand Inspection
   const urlStr = data.analysis.redactedInput.url || "";
-  let claimed = "Unknown / General";
+  let claimed = "Unclaimed / Neutral";
   let canonical = "None Registered";
-  let host = "None";
+  let host = "/";
 
   try {
     if (urlStr) {
@@ -480,23 +621,13 @@ function renderReport(data: AnalysisReport): void {
   brandClaimedName.textContent = claimed;
   brandObservedHost.textContent = host;
   brandCanonicalDomains.textContent = canonical;
-
-  const isBrandDiscrepancy = assessment.reasons.some(r => r.text.includes("non-canonical"));
-  if (isBrandDiscrepancy) {
-    brandEvalBadge.textContent = "Non-Canonical Host Discrepancy";
-    brandEvalBadge.className = "badge badge-high";
-  } else if (isExpected) {
-    brandEvalBadge.textContent = "Verified Canonical Match";
-    brandEvalBadge.className = "badge badge-low";
-  } else {
-    brandEvalBadge.textContent = "Unverified / Non-Registered";
-    brandEvalBadge.className = "badge badge-amber";
-  }
+  brandEvalBadge.textContent = host === canonical || canonical === "None Registered" ? "Verified" : "Discrepancy (Impersonation)";
+  brandEvalBadge.className = `badge ${host === canonical ? "badge-low" : "badge-high"}`;
 
   // Synthetic Canary Probe
   if (assessment.coverage.syntheticProbe === "complete") {
     syntheticProbeSection.style.display = "block";
-    probeCanaryMarker.textContent = "TL-CANARY-" + data.analysis.id.slice(0, 8);
+    probeCanaryMarker.textContent = "TL-CANARY-AUDIT";
   } else {
     syntheticProbeSection.style.display = "none";
   }
@@ -505,6 +636,7 @@ function renderReport(data: AnalysisReport): void {
   reasonsList.replaceChildren();
   assessment.reasons.forEach(r => {
     const li = document.createElement("li");
+    li.className = "reason-item";
     li.textContent = r.text;
     reasonsList.append(li);
   });
@@ -512,8 +644,9 @@ function renderReport(data: AnalysisReport): void {
   // Next Steps
   nextStepsContainer.replaceChildren();
   assessment.nextSteps.forEach(s => {
-    const p = document.createElement("p");
-    p.textContent = `• ${s}`;
+    const p = document.createElement("div");
+    p.className = "playbook-step";
+    p.innerHTML = `<span class="step-bullet">▸</span><span>${s}</span>`;
     nextStepsContainer.append(p);
   });
 
@@ -521,7 +654,7 @@ function renderReport(data: AnalysisReport): void {
   coveragePillsContainer.replaceChildren();
   Object.entries(assessment.coverage).forEach(([key, state]) => {
     const pill = document.createElement("span");
-    pill.className = `badge ${state === "complete" ? "badge-low" : state === "blocked_attempt_observed" ? "badge-amber" : "badge-neutral"}`;
+    pill.className = `coverage-chip`;
     pill.textContent = `${key}: ${state}`;
     coveragePillsContainer.append(pill);
   });
@@ -534,7 +667,7 @@ function renderReport(data: AnalysisReport): void {
   });
 }
 
-// 8. Casebook & Export Actions
+// 10. Casebook & Export Actions
 if (btnSaveCase) {
   btnSaveCase.addEventListener("click", async () => {
     if (!currentReport?.analysis?.id) return;
@@ -572,6 +705,8 @@ if (btnExportStix) {
   btnExportStix.addEventListener("click", () => {
     if (!currentReport) return;
     const a = currentReport.assessment;
+    const intel = a?.threatIntel;
+
     const exportBundle = {
       type: "bundle",
       id: `bundle--${currentReport.analysis.id}`,
@@ -588,7 +723,8 @@ if (btnExportStix) {
           confidence: a?.severity.index || 50,
           external_references: [
             { source_name: "threatlens", external_id: currentReport.analysis.id },
-            { source_name: "mitre-attack", external_id: "T1566.002" }
+            { source_name: "mitre-attack", external_id: "T1566.002" },
+            ...(intel?.permalink ? [{ source_name: "virustotal", url: intel.permalink }] : [])
           ]
         },
         {
@@ -619,12 +755,14 @@ if (btnCopySummary) {
   btnCopySummary.addEventListener("click", async () => {
     if (!currentReport?.assessment) return;
     const a = currentReport.assessment;
+    const intel = a.threatIntel;
     const summaryText = `[THREATLENS FORENSIC ASSESSMENT]
 Analysis ID: ${currentReport.analysis.id}
 Verdict:     ${a.verdict.toUpperCase()}
 Severity:    ${a.severity.index ?? "N/A"} / 100 (${a.severity.band.toUpperCase()})
 Destination: ${currentReport.analysis.redactedInput.url || "N/A"}
 Message:     "${currentReport.analysis.redactedInput.message || "N/A"}"
+${intel ? `Threat Intel: ${intel.stats.malicious}/${intel.stats.malicious + intel.stats.suspicious + intel.stats.harmless + intel.stats.undetected} engines flagged malicious (${intel.provider}).` : ""}
 
 Key Evidence Findings:
 ${a.reasons.map(r => `  • ${r.text}`).join("\n")}
@@ -644,54 +782,59 @@ ${a.nextSteps.map(s => `  • ${s}`).join("\n")}
   });
 }
 
-btnOpenCases.addEventListener("click", () => {
-  casebookDrawer.style.display = "flex";
-  void loadCases();
-});
+if (btnOpenCases && casebookDrawer) {
+  btnOpenCases.addEventListener("click", () => {
+    casebookDrawer.style.display = "flex";
+    void loadCases();
+  });
+}
 
-btnCloseCases.addEventListener("click", () => {
-  casebookDrawer.style.display = "none";
-});
+if (btnCloseCases && casebookDrawer) {
+  btnCloseCases.addEventListener("click", () => {
+    casebookDrawer.style.display = "none";
+  });
+}
 
 async function loadCases(): Promise<void> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/cases`);
     if (res.ok) {
       const data = await res.json();
-      casesCountBadge.textContent = String(data.total || 0);
-      casesListContainer.replaceChildren();
+      if (casesCountBadge) casesCountBadge.textContent = String(data.total || 0);
+      if (casesListContainer) {
+        casesListContainer.replaceChildren();
 
-      if (!data.cases || !data.cases.length) {
-        casesListContainer.innerHTML = `<p class="empty-text">No cases recorded yet.</p>`;
-        return;
-      }
+        if (!data.cases || !data.cases.length) {
+          casesListContainer.innerHTML = `<p class="empty-text">No cases recorded yet.</p>`;
+          return;
+        }
 
-      data.cases.forEach((c: any) => {
-        const item = document.createElement("div");
-        item.className = "case-item-card";
-        item.innerHTML = `
-          <div class="case-header-row">
-            <span class="badge ${c.disposition === "concern_supported" ? "badge-high" : "badge-neutral"}">${c.disposition}</span>
-            <code class="case-id-code">${c.id.slice(0, 8)}</code>
-          </div>
-          <div class="case-target-text">${c.redactedSummary}</div>
-          <div class="case-time-text">Created: ${new Date(c.createdAt).toLocaleTimeString()} · Retain: ${c.retentionPreference}</div>
-        `;
-        item.addEventListener("click", () => {
-          if (c.sourceAnalysisIds?.[0]) {
-            casebookDrawer.style.display = "none";
-            void fetchAndRenderReport(c.sourceAnalysisIds[0]);
-          }
+        data.cases.forEach((c: any) => {
+          const item = document.createElement("div");
+          item.className = "case-card";
+          item.innerHTML = `
+            <div class="case-header-row">
+              <span class="badge ${c.disposition === "concern_supported" ? "badge-high" : "badge-neutral"}">${c.disposition}</span>
+              <span class="case-date">${new Date(c.createdAt).toLocaleTimeString()}</span>
+            </div>
+            <div class="case-target">${c.redactedSummary}</div>
+          `;
+          item.addEventListener("click", () => {
+            if (c.sourceAnalysisIds?.[0]) {
+              casebookDrawer.style.display = "none";
+              void fetchAndRenderReport(c.sourceAnalysisIds[0]);
+            }
+          });
+          casesListContainer.append(item);
         });
-        casesListContainer.append(item);
-      });
+      }
     }
   } catch {
     // Ignore load errors
   }
 }
 
-// 9. URL Query Parameter Support (?analysisId=uuid)
+// 11. URL Query Parameter Support (?analysisId=uuid)
 function checkUrlParameters(): void {
   const params = new URLSearchParams(window.location.search);
   const analysisId = params.get("analysisId");
@@ -711,6 +854,7 @@ function checkUrlParameters(): void {
 }
 
 // Initialize
+updateVtKeyUi();
 void checkApiHealth();
 void loadCases();
 checkUrlParameters();

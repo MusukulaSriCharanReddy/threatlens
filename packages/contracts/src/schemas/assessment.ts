@@ -42,6 +42,32 @@ export const ReasonItemSchema = z.object({
 });
 export type ReasonItem = z.infer<typeof ReasonItemSchema>;
 
+export const ThreatIntelVendorSchema = z.object({
+  engine: z.string(),
+  category: z.string(),
+  result: z.string()
+});
+export type ThreatIntelVendor = z.infer<typeof ThreatIntelVendorSchema>;
+
+export const ThreatIntelReportSchema = z.object({
+  provider: z.enum(["virustotal", "local_heuristic"]),
+  target: z.string(),
+  domain: z.string(),
+  stats: z.object({
+    malicious: z.number().default(0),
+    suspicious: z.number().default(0),
+    harmless: z.number().default(0),
+    undetected: z.number().default(0)
+  }),
+  score: z.number().min(0).max(100),
+  reputation: z.number().optional(),
+  threatCategories: z.array(z.string()).default([]),
+  detectedBy: z.array(ThreatIntelVendorSchema).default([]),
+  permalink: z.string().optional(),
+  scanDate: z.string().optional()
+});
+export type ThreatIntelReport = z.infer<typeof ThreatIntelReportSchema>;
+
 export const AssessmentSchema = z.object({
   analysisId: UuidSchema,
   status: z.enum(["completed", "partial", "failed", "cancelled"]),
@@ -52,6 +78,7 @@ export const AssessmentSchema = z.object({
   reasons: z.array(ReasonItemSchema),
   nextSteps: z.array(z.string()).default([]),
   limitations: z.array(z.string()).default([]),
+  threatIntel: ThreatIntelReportSchema.optional(),
   createdAt: IsoDateTimeSchema
 });
 export type Assessment = z.infer<typeof AssessmentSchema>;
