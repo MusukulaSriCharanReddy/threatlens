@@ -1,0 +1,236 @@
+import type { MessageFacts, Signal } from "./schemas.js";
+import { refang } from "./url.js";
+
+interface Rule {
+  id: string;
+  severity: Signal["severity"];
+  title: string;
+  detail: string;
+  patterns: RegExp[];
+}
+
+/**
+ * Social-engineering cues in message text. Each rule is weak on its own;
+ * combinations are scored by `combineMessageSignals`.
+ */
+export const MESSAGE_RULES: Rule[] = [
+  {
+    id: "message.urgency",
+    severity: "low",
+    title: "Pressure to act fast",
+    detail: "Deadlines and urgency push people to act before they think. A staple of phishing.",
+    patterns: [
+      /\burgent(ly)?\b/i,
+      /\bimmediate(ly)?\b/i,
+      /\baction required\b/i,
+      /\bwithin \d+\s*(hours?|hrs?|minutes?|mins?|days?)\b/i,
+      /\b(final|last) (notice|warning|reminder)\b/i,
+      /\bexpires? (today|soon|in \d+)/i,
+      /\bact now\b/i
+    ]
+  },
+  {
+    id: "message.account_threat",
+    severity: "medium",
+    title: "Threatens your account or legal action",
+    detail: "Claims your account will be suspended, locked or closed, or that you face legal or police action.",
+    patterns: [
+      /\baccount (has been |will be |is )?(suspended|locked|disabled|terminated|closed|restricted|blocked|deactivated)\b/i,
+      /\b(unauthori[sz]ed|suspicious|unusual) (access|activity|login|sign-?in|transaction)\b/i,
+      /\b(legal action|arrest warrant|police case|lawsuit|court summons)\b/i,
+      /\b(kyc|pan|aadhaar) (update|verification).{0,40}(block|suspend|deactivat)/i
+    ]
+  },
+  {
+    id: "message.credential_request",
+    severity: "medium",
+    title: "Asks you to sign in or confirm credentials",
+    detail: "Asks you to verify, confirm or re-enter account details. Legitimate services rarely ask for this by message.",
+    patterns: [
+      /\b(re-?)?verify (your )?(account|identity|credentials|password|details|information)\b/i,
+      /\bconfirm (your )?(account|identity|credentials|password|details|login)\b/i,
+      /\b(re-?)?(log ?in|sign ?in|authenticate) (to|and) (verify|confirm|restore|unlock|avoid|keep)\b/i,
+      /\b(enter|update|provide) (your )?(password|passcode|pin|card details|bank details|login)\b/i,
+      /\bupdate (your )?(payment|billing) (information|details|method)\b/i
+    ]
+  },
+  {
+    id: "message.otp_sharing",
+    severity: "high",
+    title: "Asks you to share a one-time code",
+    detail: "No legitimate organisation asks you to read back or forward a one-time code. Sharing it hands over your account.",
+    patterns: [
+      /\b(share|send|tell|forward|read( out)?|give)( me| us)? (the |your )?(otp|one[- ]time (pass(word|code)?|code)|verification code|6[- ]digit code|security code)\b/i,
+      /\b(otp|code) (you|that you) (just )?received\b/i
+    ]
+  },
+  {
+    id: "message.payment_request",
+    severity: "medium",
+    title: "Unusual payment request",
+    detail: "Requests payment by gift card, crypto, wire transfer or a small 'fee'. These are hard to reverse and favoured by scammers.",
+    patterns: [
+      /\bgift ?cards?\b.{0,60}\b(buy|purchase|send|code|scratch)\b|\b(buy|purchase|send)\b.{0,40}\bgift ?cards?\b/i,
+      /\b(pay|send|transfer|deposit)\b.{0,40}\b(bitcoin|btc|usdt|crypto|ethereum|eth)\b/i,
+      /\bwire transfer\b/i,
+      /\b(customs|delivery|redelivery|clearance|processing|release) fee\b/i,
+      /\bunpaid (invoice|toll|bill)\b/i
+    ]
+  },
+  {
+    id: "message.prize_lure",
+    severity: "low",
+    title: "Prize, refund or windfall",
+    detail: "Unexpected winnings, refunds, grants or job offers are classic bait.",
+    patterns: [
+      /\b(you('ve| have)? won|winner|congratulations.{0,40}(selected|won|eligible))\b/i,
+      /\b(lottery|jackpot|lucky draw|cash prize)\b/i,
+      /\b(tax )?refund (is )?(pending|approved|available)\b/i,
+      /\b(claim|receive) (your )?(reward|prize|refund|funds|bonus|compensation)\b/i,
+      /\b(work from home|part[- ]time job).{0,60}(per day|daily|\$|₹|rs\.?)/i
+    ]
+  },
+  {
+    id: "message.delivery_lure",
+    severity: "low",
+    title: "Parcel delivery problem",
+    detail: "Fake delivery notices ('package on hold', 'address incomplete') are one of the most common SMS scams.",
+    patterns: [
+      /\b(package|parcel|shipment|delivery)\b.{0,50}\b(on hold|held|failed|suspended|could not be delivered|undeliverable|pending)\b/i,
+      /\b(incomplete|invalid|update your) (delivery )?address\b/i
+    ]
+  },
+  {
+    id: "message.remote_access",
+    severity: "high",
+    title: "Asks you to install remote-access software",
+    detail: "Tech-support and refund scams get you to install AnyDesk, TeamViewer and similar tools so they can control your computer.",
+    patterns: [/\b(anydesk|teamviewer|ultraviewer|rustdesk|quick ?support|screenconnect|supremo)\b/i]
+  },
+  {
+    id: "message.clickfix",
+    severity: "critical",
+    title: "Tells you to paste a command into Windows Run or a terminal",
+    detail: "'Press Win+R and paste' is the ClickFix technique. It gets you to run malware yourself, bypassing browser protections.",
+    patterns: [
+      /\b(win(dows)?\s*(key)?\s*\+\s*r|windows key.{0,10}\br\b|run dialog)\b/i,
+      /\b(ctrl|control)\s*\+\s*v\b.{0,60}\b(enter|run|terminal|powershell)\b/i,
+      /\b(paste|run) (it |this |the (code|command) )?(in|into) (powershell|terminal|cmd|command prompt|the run (box|dialog))\b/i,
+      /\bpowershell(\.exe)?\s+-(e|enc|encodedcommand|w|windowstyle|nop)\b/i,
+      /\bmshta\s+https?:/i
+    ]
+  },
+  {
+    id: "message.scareware",
+    severity: "high",
+    title: "Fake virus or system warning",
+    detail: "Claims your device is infected or blocked and urges you to call a number or download a fix.",
+    patterns: [
+      /\byour (computer|pc|device|phone|system|iphone|mac) (is|has been|may be) (infected|compromised|hacked|blocked|damaged|locked)\b/i,
+      /\b\d+ (viruses|threats|trojans) (found|detected)\b/i,
+      /\bcall (microsoft|apple|windows) (support|helpline)\b/i
+    ]
+  }
+];
+
+const URL_IN_TEXT = /\b(?:h(?:tt|xx)ps?(?:\[:\]|:)\/\/|www(?:\.|\[\.\]))[^\s<>"'`)\]]+[^\s<>"'`)\].,;:!?]/gi;
+const PHONE_IN_TEXT = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,5}[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/g;
+const EMAIL_IN_TEXT = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const CRYPTO_IN_TEXT = /\b(?:bc1[a-z0-9]{25,60}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33})\b/g;
+
+function unique<T>(values: T[]): T[] {
+  return [...new Set(values)];
+}
+
+/** Extracts http(s) links (including defanged ones) from free text. */
+export function extractUrls(text: string): string[] {
+  const found = text.match(URL_IN_TEXT) ?? [];
+  return unique(
+    found
+      .map(raw => refang(raw))
+      .map(u => (/^https?:\/\//i.test(u) ? u : `http://${u}`))
+      .filter(u => {
+        try {
+          new URL(u);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+  ).slice(0, 25);
+}
+
+export function messageFacts(text: string): MessageFacts {
+  return {
+    length: text.length,
+    urls: extractUrls(text),
+    phoneNumbers: unique((text.match(PHONE_IN_TEXT) ?? []).map(p => p.trim()).filter(p => p.replace(/\D/g, "").length >= 8)).slice(0, 10),
+    emails: unique(text.match(EMAIL_IN_TEXT) ?? []).slice(0, 10),
+    cryptoAddresses: unique(text.match(CRYPTO_IN_TEXT) ?? []).slice(0, 10)
+  };
+}
+
+function snippetAround(text: string, match: RegExpExecArray): string {
+  const start = Math.max(0, match.index - 40);
+  const end = Math.min(text.length, match.index + match[0].length + 40);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
+}
+
+/**
+ * Runs the message rules against text. `category` lets the page analyser
+ * reuse the same rules for visible page text.
+ */
+export function analyzeText(text: string, category: "message" | "page" = "message"): Signal[] {
+  const signals: Signal[] = [];
+  for (const rule of MESSAGE_RULES) {
+    for (const pattern of rule.patterns) {
+      const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+      const match = re.exec(text);
+      if (match) {
+        signals.push({
+          id: category === "message" ? rule.id : rule.id.replace(/^message\./, "page.text_"),
+          category,
+          severity: rule.severity,
+          title: rule.title,
+          detail: rule.detail,
+          evidence: [snippetAround(text, match)]
+        });
+        break;
+      }
+    }
+  }
+  return combineMessageSignals(signals, category);
+}
+
+/** Escalates when individually-weak cues appear together. */
+function combineMessageSignals(signals: Signal[], category: "message" | "page"): Signal[] {
+  const has = (suffix: string) => signals.some(s => s.id.endsWith(suffix));
+  const pressure = has("urgency") || has("account_threat");
+  if (pressure && (has("credential_request") || has("payment_request"))) {
+    signals.push({
+      id: `${category}.coercive_request`,
+      category,
+      severity: "high",
+      title: "Pressure combined with a request for credentials or money",
+      detail: "Urgency or threats paired with a request to sign in or pay is the core pattern of phishing and payment fraud.",
+      evidence: []
+    });
+  }
+  return signals;
+}
+
+export function analyzeMessage(text: string): { signals: Signal[]; facts: MessageFacts } {
+  const facts = messageFacts(text);
+  const signals = analyzeText(text, "message");
+  if (facts.cryptoAddresses.length && signals.some(s => s.id === "message.payment_request")) {
+    signals.push({
+      id: "message.crypto_address",
+      category: "message",
+      severity: "medium",
+      title: "Contains a cryptocurrency wallet address",
+      detail: "A wallet address alongside a payment request. Crypto payments are effectively irreversible.",
+      evidence: facts.cryptoAddresses.slice(0, 2)
+    });
+  }
+  return { signals, facts };
+}
