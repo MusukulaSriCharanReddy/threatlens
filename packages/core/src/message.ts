@@ -133,7 +133,8 @@ export const MESSAGE_RULES: Rule[] = [
   }
 ];
 
-const URL_IN_TEXT = /\b(?:h(?:tt|xx)ps?(?:\[:\]|:)\/\/|www(?:\.|\[\.\]))[^\s<>"'`)\]]+[^\s<>"'`)\].,;:!?]/gi;
+// Allows "[.]"-style defanging inside the URL; trailing punctuation and brackets are dropped.
+const URL_IN_TEXT = /\b(?:h(?:tt|xx)ps?(?:\[:\]|:)\/\/|www(?:\.|\[\.\]))[^\s<>"'`)]+[^\s<>"'`)\].,;:!?]/gi;
 const PHONE_IN_TEXT = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,5}[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/g;
 const EMAIL_IN_TEXT = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const CRYPTO_IN_TEXT = /\b(?:bc1[a-z0-9]{25,60}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33})\b/g;
