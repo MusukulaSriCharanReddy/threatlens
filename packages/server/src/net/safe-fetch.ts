@@ -11,28 +11,68 @@ import type { RedirectHop } from "@threatlens/core";
 /* Address policy                                                      */
 /* ------------------------------------------------------------------ */
 
-const blocked = new net.BlockList();
-// IPv4: "this network", private, CGNAT, loopback, link-local, IETF/test nets, benchmarking, multicast, reserved, broadcast.
+// Separate lists on purpose: a single BlockList matches IPv4 addresses against
+// IPv4-mapped IPv6 rules, so mixing them blocks far more than intended.
+const blockedV4 = new net.BlockList();
+// "this network", private, CGNAT, loopback, link-local, IETF/test nets, 6to4 relay, benchmarking, multicast, reserved, broadcast.
 for (const [addr, prefix] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
   ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
   ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]
 ] as const) {
-  blocked.addSubnet(addr, prefix, "ipv4");
+  blockedV4.addSubnet(addr, prefix, "ipv4");
 }
-// IPv6: unspecified, loopback, IPv4-mapped/translated, NAT64, discard, documentation, 6to4, ULA, link-local, multicast.
+
+const blockedV6 = new net.BlockList();
+// unspecified, loopback, local-use NAT64, discard, documentation, ULA, link-local, site-local, multicast.
 for (const [addr, prefix] of [
-  ["::", 128], ["::1", 128], ["::ffff:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64],
-  ["2001:db8::", 32], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
+  ["::", 128], ["::1", 128], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32],
+  ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]
 ] as const) {
-  blocked.addSubnet(addr, prefix, "ipv6");
+  blockedV6.addSubnet(addr, prefix, "ipv6");
+}
+
+/** Expands an IPv6 address (incl. `::` and trailing dotted quad) to 16 bytes. */
+function ipv6Bytes(address: string): number[] | null {
+  let addr = address.split("%")[0].toLowerCase();
+  const dotted = addr.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const p = dotted[1].split(".").map(Number);
+    addr = addr.slice(0, -dotted[1].length) + `${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const [head, tail] = addr.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail !== undefined && tail ? tail.split(":") : [];
+  const groups = tail !== undefined ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
+  if (groups.length !== 8) return null;
+  return groups.flatMap(g => {
+    const n = parseInt(g || "0", 16);
+    return [(n >> 8) & 0xff, n & 0xff];
+  });
+}
+
+/**
+ * IPv4 address embedded in an IPv6 address that the network will translate:
+ * IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96), NAT64 (64:ff9b::/96) and 6to4 (2002::/16).
+ */
+function embeddedIPv4(address: string): string | null {
+  const b = ipv6Bytes(address);
+  if (!b) return null;
+  const zeros = (from: number, to: number) => b.slice(from, to).every(x => x === 0);
+  if (zeros(0, 10) && b[10] === 0xff && b[11] === 0xff) return b.slice(12).join(".");
+  if (zeros(0, 12) && !(b[12] === 0 && b[13] === 0 && b[14] === 0 && b[15] <= 1)) return b.slice(12).join(".");
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)) return b.slice(12).join(".");
+  if (b[0] === 0x20 && b[1] === 0x02) return b.slice(2, 6).join(".");
+  return null;
 }
 
 /** True when the address is publicly routable (not loopback, private, link-local, ...). */
 export function isPublicAddress(address: string): boolean {
-  const family = net.isIPv4(address) ? "ipv4" : net.isIPv6(address) ? "ipv6" : null;
-  if (!family) return false;
-  return !blocked.check(address, family);
+  if (net.isIPv4(address)) return !blockedV4.check(address, "ipv4");
+  if (!net.isIPv6(address)) return false;
+  const v4 = embeddedIPv4(address);
+  if (v4) return !blockedV4.check(v4, "ipv4");
+  return !blockedV6.check(address, "ipv6");
 }
 
 /* ------------------------------------------------------------------ */
