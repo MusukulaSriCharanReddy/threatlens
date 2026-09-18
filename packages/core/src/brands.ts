@@ -13,25 +13,30 @@ export interface Brand {
   keywords: string[];
   /** Registrable domains (eTLD+1) owned by the brand. */
   domains: string[];
+  /**
+   * Keywords that are also ordinary words (chase, apple, steam...). These only
+   * match a whole hostname token, never a substring like `chasewhite` or `pineapple`.
+   */
+  wordKeywords?: string[];
 }
 
 export const BRANDS: Brand[] = [
   { id: "google", name: "Google", keywords: ["google", "gmail"], domains: ["google.com", "gmail.com", "youtube.com", "googleusercontent.com", "gstatic.com", "withgoogle.com", "google.co.in", "google.co.uk"] },
-  { id: "microsoft", name: "Microsoft", keywords: ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail"], domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "office365.com", "outlook.com", "sharepoint.com", "onedrive.com", "hotmail.com", "msn.com", "azure.com", "windows.net", "bing.com", "skype.com"] },
-  { id: "apple", name: "Apple", keywords: ["apple", "icloud", "itunes", "appleid"], domains: ["apple.com", "icloud.com", "me.com", "mzstatic.com"] },
-  { id: "amazon", name: "Amazon", keywords: ["amazon", "aws"], domains: ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.in", "amazon.ca", "amazon.co.jp", "amazonaws.com", "aws.amazon.com", "a2z.com"] },
+  { id: "microsoft", name: "Microsoft", keywords: ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail"], wordKeywords: ["outlook"], domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "office365.com", "outlook.com", "sharepoint.com", "onedrive.com", "hotmail.com", "msn.com", "azure.com", "windows.net", "bing.com", "skype.com"] },
+  { id: "apple", name: "Apple", keywords: ["apple", "icloud", "itunes", "appleid"], wordKeywords: ["apple"], domains: ["apple.com", "icloud.com", "me.com", "mzstatic.com"] },
+  { id: "amazon", name: "Amazon", keywords: ["amazon", "aws"], wordKeywords: ["amazon"], domains: ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.in", "amazon.ca", "amazon.co.jp", "amazonaws.com", "aws.amazon.com", "a2z.com"] },
   { id: "paypal", name: "PayPal", keywords: ["paypal"], domains: ["paypal.com", "paypal.me", "paypalobjects.com"] },
-  { id: "meta", name: "Meta / Facebook", keywords: ["facebook", "instagram", "whatsapp", "messenger"], domains: ["facebook.com", "fb.com", "instagram.com", "whatsapp.com", "whatsapp.net", "messenger.com", "meta.com", "fbcdn.net"] },
+  { id: "meta", name: "Meta / Facebook", keywords: ["facebook", "instagram", "whatsapp", "messenger"], wordKeywords: ["messenger"], domains: ["facebook.com", "fb.com", "instagram.com", "whatsapp.com", "whatsapp.net", "messenger.com", "meta.com", "fbcdn.net"] },
   { id: "netflix", name: "Netflix", keywords: ["netflix"], domains: ["netflix.com", "nflxext.com"] },
   { id: "linkedin", name: "LinkedIn", keywords: ["linkedin"], domains: ["linkedin.com", "licdn.com"] },
   { id: "dropbox", name: "Dropbox", keywords: ["dropbox"], domains: ["dropbox.com", "dropboxusercontent.com"] },
   { id: "docusign", name: "DocuSign", keywords: ["docusign"], domains: ["docusign.com", "docusign.net"] },
-  { id: "adobe", name: "Adobe", keywords: ["adobe"], domains: ["adobe.com", "adobelogin.com", "acrobat.com"] },
+  { id: "adobe", name: "Adobe", keywords: ["adobe"], wordKeywords: ["adobe"], domains: ["adobe.com", "adobelogin.com", "acrobat.com"] },
   { id: "dhl", name: "DHL", keywords: ["dhl"], domains: ["dhl.com", "dhl.de"] },
   { id: "fedex", name: "FedEx", keywords: ["fedex"], domains: ["fedex.com"] },
   { id: "ups", name: "UPS", keywords: ["ups"], domains: ["ups.com"] },
   { id: "usps", name: "USPS", keywords: ["usps"], domains: ["usps.com"] },
-  { id: "chase", name: "Chase", keywords: ["chase", "jpmorgan"], domains: ["chase.com", "jpmorganchase.com", "jpmorgan.com"] },
+  { id: "chase", name: "Chase", keywords: ["chase", "jpmorgan"], wordKeywords: ["chase"], domains: ["chase.com", "jpmorganchase.com", "jpmorgan.com"] },
   { id: "wellsfargo", name: "Wells Fargo", keywords: ["wellsfargo"], domains: ["wellsfargo.com", "wf.com"] },
   { id: "bankofamerica", name: "Bank of America", keywords: ["bankofamerica", "bofa"], domains: ["bankofamerica.com", "bofa.com"] },
   { id: "citi", name: "Citibank", keywords: ["citibank"], domains: ["citi.com", "citibank.com"] },
@@ -39,7 +44,7 @@ export const BRANDS: Brand[] = [
   { id: "coinbase", name: "Coinbase", keywords: ["coinbase"], domains: ["coinbase.com"] },
   { id: "binance", name: "Binance", keywords: ["binance"], domains: ["binance.com"] },
   { id: "metamask", name: "MetaMask", keywords: ["metamask"], domains: ["metamask.io"] },
-  { id: "steam", name: "Steam", keywords: ["steam", "steampowered", "steamcommunity"], domains: ["steampowered.com", "steamcommunity.com", "steamstatic.com"] },
+  { id: "steam", name: "Steam", keywords: ["steam", "steampowered", "steamcommunity"], wordKeywords: ["steam"], domains: ["steampowered.com", "steamcommunity.com", "steamstatic.com"] },
   { id: "github", name: "GitHub", keywords: ["github"], domains: ["github.com", "github.io", "githubusercontent.com"] },
   { id: "x", name: "X / Twitter", keywords: ["twitter"], domains: ["twitter.com", "x.com", "t.co"] },
   { id: "irs", name: "IRS", keywords: ["irs"], domains: ["irs.gov"] },
@@ -108,7 +113,7 @@ export function brandsInHostname(hostname: string): Brand[] {
   const tokens = tokenize(hostname);
   return BRANDS.filter(brand =>
     brand.keywords.some(kw =>
-      kw.length < 5 ? tokens.includes(kw) : tokens.some(t => t.includes(kw))
+      kw.length < 5 || brand.wordKeywords?.includes(kw) ? tokens.includes(kw) : tokens.some(t => t.includes(kw))
     )
   );
 }
@@ -133,7 +138,8 @@ export function lookalikeBrand(
     const normalized = normalizeLookalike(token);
     for (const brand of BRANDS) {
       for (const kw of brand.keywords) {
-        if (kw.length < 5 || token === kw || token.includes(kw)) continue; // exact names are handled by brandsInHostname
+        if (kw.length < 5 || brand.wordKeywords?.includes(kw)) continue; // too ambiguous for fuzzy matching
+        if (token === kw || token.includes(kw)) continue; // exact names are handled by brandsInHostname
         const kwNorm = normalizeLookalike(kw);
         const threshold = kw.length >= 8 ? 2 : 1;
         if (normalized === kwNorm || editDistance(normalized, kwNorm, threshold) <= threshold) {
