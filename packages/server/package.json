@@ -1,0 +1,16 @@
+{
+  "name": "@threatlens/server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ThreatLens analysis API and web UI host.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@threatlens/core": "*",
+    "express": "^4.21.2",
+    "node-html-parser": "^9.0.4"
+  }
+}
