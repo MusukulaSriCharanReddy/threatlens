@@ -1,31 +1,35 @@
 {
   "name": "threatlens",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Evidence-backed URL and message investigation system",
+  "description": "Self-hosted investigator for suspicious links and messages: safe multi-profile page fetch, cloaking detection, brand-impersonation checks, VirusTotal reputation and an optional AI summary.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces && npm run build:extension",
-    "build:extension": "node packages/extension/build.mjs",
-    "build:web": "node packages/web/build.mjs",
+    "build": "npm run build -w @threatlens/web && npm run build -w @threatlens/extension && npm run build -w @threatlens/server",
+    "start": "node --env-file-if-exists=.env packages/server/dist/index.js",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "fixture-server": "tsx packages/fixture-server/src/index.ts",
-    "api": "tsx packages/api/src/index.ts",
-    "web": "tsx packages/web/src/server.ts",
-    "demo": "tsx scripts/run-demo.ts",
-    "dev": "tsx packages/api/src/index.ts"
+    "check": "npm run typecheck && npm test",
+    "package:extension": "npm run build -w @threatlens/extension && node packages/extension/build.mjs --zip"
   },
   "devDependencies": {
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/jsdom": "^30.0.0",
+    "@types/chrome": "^0.0.280",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.10.2",
-    "jsdom": "^29.1.1",
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0",
+    "@types/jsdom": "^21.1.7",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^4.1.11"
   }
 }
