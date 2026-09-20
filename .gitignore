@@ -1,20 +1,28 @@
+# Dependencies & build output
 node_modules/
-**/dist/
 dist/
-*.log
-.env*
-!.env.example
+*.tsbuildinfo
 coverage/
-.DS_Store
+
+# Runtime data
+data/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Packaged artifacts
 *.zip
 packages/web/downloads/
 
-# Exclude internal documentation
-docs/
-docs/**
-CHROMEWEBSTORE.md
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
 
-# Keep root README.md, exclude other markdown files
-*.md
-**/*.md
-!README.md
+# Private notes and agent files (kept locally, not published)
+docs/
+CHROMEWEBSTORE.md

@@ -1,258 +1,131 @@
-# 🛡️ ThreatLens
+# ThreatLens
 
-> **Evidence-Backed URL, Deception & Phishing Investigation Platform**  
-> *Real-time In-Context Chrome Copilot • VirusTotal v3 Multi-Engine Consensus • Headless Multi-Profile Sandbox • Gemini 3.8 Flash Threat Intelligence • STIX 2.1 Forensics*
+**A self-hosted investigator for suspicious links and messages.**
 
----
+Paste a link, an email or an SMS. ThreatLens fetches the page from *its own server* as three different browsers, compares what each one was shown, inspects the page for credential harvesting and scam techniques, checks VirusTotal, and gives you a verdict with the evidence behind it. A companion Chrome extension flags suspicious messages on the page you're reading, entirely on-device, and sends a link for a full investigation only when you ask.
 
-## 📌 Executive Overview
+<p align="center">
+  <img src="assets/web-report.png" alt="ThreatLens report for a phishing message: Dangerous verdict, signals with evidence, coverage and triage" width="820">
+</p>
 
-**ThreatLens** is an end-to-end cybersecurity investigation system engineered to detect modern, evasive social engineering attacks, credential harvesters, anti-analysis cloaking, and deceptive domain behavior.
+## What it checks
 
-Traditional security filters rely primarily on static domain blocklists and single-probe crawlers. Modern adversaries easily evade these through **user-agent cloaking** (serving innocuous pages to security crawlers while displaying credential prompts to mobile targets), **brand impersonation**, **deceptive chained redirects**, and **aggressive popunder ad networks** on piracy and stream portals.
+| Stage | What happens |
+| --- | --- |
+| **Message** | Social-engineering cues: urgency, account threats, credential and payment requests, one-time-code sharing, remote-access tools, fake virus warnings and *ClickFix* ("press Win+R and paste"). Extracts links (including defanged `hxxp://evil[.]com`), phone numbers, emails and crypto wallets. If you paste a message without a link, its riskiest link is analysed. |
+| **URL** | Raw IP hosts, `user@host` tricks, punycode, abused TLDs, URL shorteners, free-hosting platforms, brand names on domains the brand doesn't own (`paypal.com.secure-login.xyz`) and look-alike domains (`paypa1.com`, `micros0ft-support.web.app`). |
+| **Fetch** | The page is fetched three times, as a security crawler, a desktop browser and a mobile browser. Redirects are followed and recorded. Scripts are **never executed**. |
+| **Page** | Password and card forms, forms that post to another domain or over plain HTTP, fake brand sign-in pages, clipboard-command (ClickFix) payloads, exfiltration to Telegram/Discord/form relays, obfuscated JavaScript, anti-inspection tricks, hidden iframes, notification-permission lures, executable downloads, meta/JS redirects and invalid certificates. |
+| **Cloaking** | Flags pages that show scanners something different from real visitors: login forms only shown to browsers, different destinations per device, scanners blocked while browsers get content. |
+| **Reputation** | VirusTotal URL report, falling back to the domain report. **Lookup only**: ThreatLens never submits your links to VirusTotal, so private links don't become public. |
+| **AI summary** | Optional plain-language explanation from Google Gemini. Advisory only: it never changes the score or the verdict, and page content is passed to it as untrusted data. |
 
-ThreatLens solves this by combining **on-device zero-telemetry browser scanning**, **server-side multi-profile headless sandboxing**, **live VirusTotal v3 multi-engine consensus**, **domain integrity auditing**, and **Gemini 3.8 Flash AI synthesis** mapped to the **MITRE ATT&CK framework**.
+Each finding is a **signal** with a severity, an explanation and evidence. Signals combine into a 0–100 risk score and a verdict: **Dangerous**, **Suspicious**, **No threats found** or **Inconclusive**. The last one is used when ThreatLens couldn't see enough to judge, for example when the page couldn't be fetched and there's no reputation data. Each report also shows which stages ran and why any were skipped.
 
----
+Reports are stored in SQLite. You can label them (confirmed malicious, false positive, ...), add notes, re-run them, and export them as JSON or as a **STIX 2.1** bundle for a SIEM or threat-intel platform.
 
-## 📸 Product Preview
+## Quick start
 
-<div align="center">
-  <img src="assets/web-dashboard.png" alt="ThreatLens Modern Web Console" width="800" />
-  <p><sub><strong>Figure 1:</strong> ThreatLens Modern Web Console · Clean command-bar URL intake, instant multi-profile cyber threat detonation, VirusTotal threat intelligence, and progressive disclosure forensic reporting.</sub></p>
-  <br/>
-  <img src="assets/extension-sidepanel.png" alt="ThreatLens Chrome Extension Copilot" width="400" />
-  <p><sub><strong>Figure 2:</strong> ThreatLens Chrome MV3 Extension Sidepanel · In-context real-time message scanning, live malvertising & popunder protection, deep headless sandbox telemetry, and one-click forensic escalation.</sub></p>
-</div>
+Requires **Node.js 22.13+** (uses the built-in `node:sqlite`).
 
----
-
-## ⚡ Core Capabilities
-
-### 1. 🔍 In-Context Browser Copilot (Chrome MV3)
-- **100% On-Device Initial Pass:** Inspects visible messages, forms, and links locally in Chromium using the Web Extensions API without sending private browsing history or full mailboxes over the network.
-- **Universal Page Scanner:** Operates across Gmail, WhatsApp Web, internal communications, and arbitrary web pages (`<all_urls>`).
-- **One-Click Sandbox Escalation:** Securely forwards selected suspect excerpts and target URLs to the isolated forensic pipeline with a single click.
-
-### 2. 🌐 VirusTotal v3 Multi-Engine Threat Intelligence
-- **70+ Security Vendor Consensus:** Queries VirusTotal v3 API for real-time detection intelligence across industry-leading engines (Google Safe Browsing, Kaspersky, Sophos, BitDefender, Microsoft Defender, Fortinet, CRDF Threat Center, ESET).
-- **Normalized Risk Scoring:** Computes consensus threat score (0-100), community reputation index, and threat taxonomy classifications (`phishing`, `malvertising`, `credential_harvesting`).
-- **Zero-Breakage Heuristic Fallback:** When operating offline or without an API key, automatically utilizes an integrated local threat intelligence engine with full telemetry emulation.
-- **Configurable Runtime Key:** Support for `VIRUSTOTAL_API_KEY` via `.env` or interactive SOC console and browser extension settings.
-
-### 3. 🎭 Headless Multi-Profile Cloaking Detection
-- Concurrently fetches candidate destinations using **isolated, multi-agent profiles**:
-  - `Crawler Profile`: Standard security crawler (`ThreatLensCrawler/1.0`)
-  - `Desktop Profile`: Standard desktop browser environment
-  - `Mobile-Emulated Profile`: iOS/Safari mobile user-agent
-- **Differential Semantic Diffing:** Compares HTTP status codes, DOM titles, form inputs, and redirection targets. If a site presents a 403 or innocuous page to crawlers but renders a password input to mobile devices, ThreatLens flags **Adversarial Cloaking (MITRE ATT&CK T1027)**.
-
-### 4. 🚨 Live Domain Integrity & Piracy / Scam / Redirect Defense
-- Real-world scam and piracy portals (e.g. streaming sites, torrent mirrors, deceptive APK portals) frequently use valid registered domains with real SSL certificates, yet subject users to severe compromise vectors.
-- ThreatLens inspects domain reputation, structure, and DOM markers for:
-  - **Aggressive Malicious Popups & Popunders:** Interception overlays and unprompted `window.open` traps.
-  - **Chained Deceptive Redirects:** Ad-network hops designed to distribute drive-by malware payloads.
-  - **Notification & Permission Hijacking:** Fake "Click Allow to verify you are not a robot" traps.
-  - **Scareware Dialogs:** Fake "System infected" or "Flash player update required" prompts.
-
-### 5. 🏢 Canonical Brand Registry & Spoofing Audit
-- Verifies claimed entity names and logos against registered canonical infrastructure (Google, Microsoft 365, PayPal, Apple, Amazon, Banking Portals, University Single-Sign-On).
-- Flags high-confidence **Brand Impersonation / Typosquatting** when login prompts exist outside registered root domains.
-
-### 6. 🧪 Scoped Synthetic Canary Probes
-- In authorized laboratory mode, ThreatLens injects cryptographically generated, tracked canary tokens (`TL-CANARY-[fingerprint]`).
-- Confirms whether target forms exfiltrate credentials to unauthorized external egress endpoints via real-time mock receiver verification.
-
-### 7. ✨ Autonomous Gemini 3.8 Flash Threat Intelligence
-- Analyzes unstructured social engineering cues, coercive urgency, and destination characteristics.
-- Generates a concise analyst takeaway with direct **MITRE ATT&CK technique mapping** (e.g. `[T1566.002 Spearphishing Link]`, `[T1056 Input Capture]`, `[T1027 Obfuscated/Cloaked Files]`).
-- Includes graceful, zero-breakage deterministic fallback when operating in offline/air-gapped environments.
-
-### 8. 📊 Incident Response & Forensic Console
-- High-craft, user-focused design following the **CRAFTER.md protocol** and modern Linear/Raycast/Stripe design standards (Plus Jakarta Sans / IBM Plex Mono, clean card architecture, hairline boundaries, and purposeful stoplight semantics).
-- **STIX 2.1 Export:** Generates standardized JSON incident bundles ready for ingestion by SIEM platforms (Splunk, Elastic, Sentinel).
-- **Persistent Casebook:** Saves investigations with audit timestamps, verdicts, and evidence custody traces.
-
----
-
-## 🏛️ System Architecture
-
-```
-[ Active Browser Tab / User Input ]
-         │
-         ▼  (Local On-Device Pass)
-[ Chrome MV3 Sidepanel / Web Console ] ──► Zero-Telemetry Local Quick-Scan
-         │
-         │ (Analyst Escalation)
-         ▼
-[ ThreatLens API Gateway (Port 3001) ]
-   ├── Rate Limiting & Scope Admission Guard
-   ├── Input Sanitization & Secret Redaction
-   │
-   ├──► [ VirusTotal v3 Threat Intelligence Engine ]
-   │         ├── 70+ Antivirus Vendor Consensus (Kaspersky, Google, Sophos)
-   │         ├── Domain Reputation & Taxonomy Categorization
-   │         └── Resilient Local Threat Feed Fallback
-   │
-   ├──► [ Multi-Profile Headless Sandbox ]
-   │         ├── Crawler User-Agent Observation (ThreatLensCrawler/1.0)
-   │         ├── Desktop Chrome Observation (Win64)
-   │         └── Mobile Safari Emulation Observation (iOS)
-   │
-   ├──► [ Domain Integrity & Malvertising Inspector ]
-   │         ├── Popunder & Clickjacking Overlay Detection
-   │         └── Canonical Brand Registry Matcher
-   │
-   ├──► [ Synthetic Canary Probe Runner (Port 4002) ]
-   │
-   └──► [ Gemini 3.8 Flash AI Synthesis ]
-             └── MITRE ATT&CK Classification
-                     │
-                     ▼
-       [ Real-time SSE Stream & Web Console (Port 3000) ]
-```
-
----
-
-## 🔬 How the Sandbox Environment Works
-
-ThreatLens implements a defense-in-depth, multi-stage sandbox architecture designed to safely detonate, observe, and deconstruct deceptive destinations without exposing analyst machines or internal networks:
-
-```
-+───────────────────────────────────────────────────────────────────────────+
-│                       ThreatLens Sandbox Lifecycle                        │
-+───────────────────────────────────────────────────────────────────────────+
-                                      │
-    1. Scope & Egress Containment     ▼
-       [ Boundary Check ] ──(Fails Closed)──► Blocks Unauthorized SSRF
-              │ (Authorized Scope)
-              ▼
-    2. VirusTotal v3 & Multi-Engine Intelligence
-       └── Queries 70+ AV vendors for domain and URL reputation consensus
-              │
-              ▼
-    3. Tri-Profile Headless Detonation (Parallel Execution)
-       ├── Crawler Profile    (ThreatLensCrawler/1.0)  ──► Checks bot response
-       ├── Desktop Profile    (Chrome/Win64)           ──► Checks standard view
-       └── Mobile Profile     (iPhone/Safari)          ──► Checks targeted view
-              │
-              ▼
-    4. Differential Cloaking Engine (Semantic Diffing)
-       └── Detects status (403 vs 200), title, and form discrepancies [T1027]
-              │
-              ▼
-    5. Domain Integrity & Malvertising Defense
-       └── Scans for popunders, clickjacking overlays, deceptive ad hops
-              │
-              ▼
-    6. Synthetic Canary Exfiltration Probing
-       └── Injects tracked tokens (`TL-CANARY-*`) to confirm data exfiltration
-              │
-              ▼
-    7. Gemini 3.8 Flash AI Synthesis & STIX 2.1 Threat Packaging
-       └── MITRE ATT&CK mapping + SIEM JSON bundle generation
-```
-
-### 1. Fail-Closed Egress Boundary & SSRF Containment
-- All incoming URLs undergo canonicalization and regex validation.
-- Destructive egress probes are strictly constrained: targets outside an active authorization scope (configured in `ScopeService`) are contained (`target.denied` / `investigation_incomplete`), preventing adversaries from using the sandbox for arbitrary Server-Side Request Forgery (SSRF) or lateral network traversal.
-
-### 2. VirusTotal v3 & Multi-Engine Consensus
-- Upon URL or domain submission, ThreatLens queries the VirusTotal v3 API to collect vendor detection telemetry across 70+ security vendors.
-- When an API key is not configured or in air-gapped environments, the integrated heuristic engine evaluates TLD risk, domain age patterns, and known deceptive distribution markers.
-
-### 3. Tri-Profile Multi-User-Agent Detonation
-- Phishing operators routinely employ bot-detection scripts (e.g. Cloudflare Turnstile, FingerprintJS, custom IP/UA filters) to present harmless pages or HTTP 403 errors to automated scanners while serving malicious credential harvesting forms exclusively to end-user mobile devices.
-- ThreatLens simultaneously detonates targets using **three distinct isolated browser profiles**:
-  1. **Crawler UA**: `ThreatLensCrawler/1.0 (+https://threatlens.local/bot)`
-  2. **Desktop Chrome**: Full modern Windows 64-bit desktop Chromium signature
-  3. **Mobile Emulation**: Mobile Safari on iOS signature
-- Each profile records full response telemetry: final redirected URL, status code, DOM structure, forms, and input field types.
-
-### 4. Differential Semantic Diffing & Anti-Analysis Detection
-- The differential engine compares artifacts across all three profile executions:
-  - **Status Cloaking**: Site responds `403 Forbidden` to crawler but `200 OK` to mobile.
-  - **DOM Cloaking**: Crawler receives an error placeholder while mobile receives an HTML `<form>` containing `<input type="password">`.
-  - **Redirect Divergence**: Crawler remains on the landing domain while mobile is chained through an external ad network or credential harvester.
-- Discrepancies immediately trigger a high-severity flag: **Adversarial Anti-Analysis Cloaking (MITRE ATT&CK T1027)**.
-
-### 5. Live Domain Integrity & Malvertising Defense
-- Real-world scam, streaming, and piracy domains (e.g. `netmirror`, fake streaming players, mirror networks) often boast valid registered domains and SSL certificates.
-- ThreatLens evaluates domain heuristics, popunder scripts, full-screen transparent clickjacking overlays (`z-index: 999999`), and unprompted redirect chains that lead users toward drive-by malware or coercive scareware alerts.
-
-### 6. Scoped Canary Injection & Mock Exfiltration Verification
-- In authorized laboratory or target environments, ThreatLens injects cryptographically generated synthetic canary tokens (`TL-CANARY-[fingerprint]`).
-- The sandbox simulates benign form submission and monitors whether the mock exfiltration endpoint (`/api/mock-receiver/submissions`) registers receipt of the token, confirming credential theft without ever putting real user credentials at risk.
-
-### 7. Gemini 3.8 Flash AI Synthesis & STIX 2.1 Incident Packaging
-- The assembled forensic evidence (DOM hierarchy, redirects, cloaking diffs, heuristic scores, VirusTotal engine stats) is structured into a prompt for Google Gemini 3.8 Flash.
-- Gemini analyzes social engineering coercion, urgency markers, and evasion maneuvers, outputting an executive SOC analyst takeaway with exact **MITRE ATT&CK technique classifications** (e.g., `[T1566.002 Spearphishing Link]`, `[T1056 Input Capture]`, `[T1027 Obfuscated/Cloaked Files]`).
-- The final assessment is packaged into standardized **STIX 2.1 Threat Report JSON** format for seamless SIEM integration.
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- **Node.js**: v18.0.0 or higher
-- **Google Chrome** or **Microsoft Edge**
-
-### Option A: One-Click Demo Launcher (Windows)
-Double-click `run.bat` in the project root:
-```cmd
-run.bat
-```
-This automatically:
-1. Bootstraps all microservices (API on `3001`, Fixture Lab on `4001`, Web Console on `3000`).
-2. Launches Chromium with the ThreatLens MV3 extension pre-loaded.
-3. Opens the Web Console with live threat intelligence feeds armed.
-
-### Option B: Manual Setup
 ```bash
-# 1. Install dependencies
+git clone https://github.com/commitlesslife/ThreatLens.git
+cd ThreatLens
 npm install
-
-# 2. Build all workspaces
 npm run build
-
-# 3. Run the automated test suite (55 tests)
-npm test
-
-# 4. Start all services in demo mode
-npm run demo -- --open-browser
+npm start          # → http://localhost:8787
 ```
 
----
+Optional: `cp .env.example .env` and add a `VIRUSTOTAL_API_KEY` (free) and/or `GEMINI_API_KEY`.
 
-## 🔒 Security & Privacy Boundary
+### Docker
 
-- **Fail-Closed Sandbox:** To prevent Server-Side Request Forgery (SSRF), external public network egress is restricted unless an egress proxy boundary or authorized scope is configured.
-- **Strict Data Redaction:** All incoming messages and URLs are sanitized using deterministic regex filters before storing or logging (`redactSecrets`, `redactUrl`).
-- **No Leaked Secrets:** Environment keys are loaded exclusively from `.env` (git-ignored) and never exposed to client bundles.
-
----
-
-## 📂 Project Structure
-
-```
-ThreatLens/
-├── packages/
-│   ├── api/            # Express REST API, VirusTotal v3 engine, analysis lifecycle, Gemini AI
-│   ├── contracts/      # Zod schemas, TypeScript types, redaction, and state-machine transitions
-│   ├── extension/      # Chrome MV3 Extension (Side Panel, Content Script, Quick Scanner)
-│   ├── fixture-server/ # Local controlled lab scenarios and mock canary receiver
-│   └── web/            # CRAFTER System Telemetry SOC Forensics Web Console
-├── scripts/
-│   ├── run-demo.ts     # In-process demo orchestrator and browser launcher
-│   └── demo-e2e.ts     # End-to-end automated verification runner
-├── tests/              # Vitest test suites (55 unit and integration tests)
-├── .env.example        # Clean environment template
-├── run.bat             # Single-click Windows demo launcher
-└── package.json        # Workspace configuration
+```bash
+docker compose up -d   # → http://localhost:8787, data in the threatlens-data volume
 ```
 
----
+The compose file publishes the port on `127.0.0.1` only and runs the container read-only, unprivileged and with all capabilities dropped.
 
-## 📄 License
+### Browser extension
 
-MIT License. Designed and engineered for high-assurance cybersecurity defense.
+```bash
+npm run package:extension   # → packages/extension/threatlens-extension.zip
+```
+
+Or load `packages/extension/` unpacked from `chrome://extensions` (Developer mode → *Load unpacked*) after `npm run build`. Open the side panel from the toolbar (or press **Alt+Shift+T**). Set your server URL in its settings if it isn't `http://localhost:8787`.
+
+- Scans the current page's visible messages **on-device**, using the same rules as the server. Nothing leaves the browser until you click **Investigate**.
+- Right-click any link → **Check this link with ThreatLens**.
+- Optional auto-scan for Gmail and WhatsApp Web. You grant those sites individually, and you can revoke everything in one click.
+- No broad host permissions and no always-on content script. It uses `activeTab` and injects only when you open it.
+
+## Configuration
+
+All settings are environment variables (or `.env`). See [`.env.example`](.env.example) for the full list.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HOST` / `PORT` | `127.0.0.1` / `8787` | Listen address. |
+| `API_TOKEN` | – | Require `Authorization: Bearer <token>` on the API. **Set this before exposing the server beyond localhost.** The web UI asks for it once. |
+| `VIRUSTOTAL_API_KEY` | – | Enables reputation lookups. |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | – / `gemini-2.5-flash` | Enables the AI summary. |
+| `DATA_DIR` / `RETENTION_DAYS` | `./data` / `90` | Where the SQLite database lives, and when old reports are deleted. |
+| `ALLOWED_HOSTS` | – | Extra hostnames accepted when no token is set (DNS-rebinding guard). |
+| `TRUST_PROXY` | `false` | Set when behind a reverse proxy. |
+
+## Security model
+
+ThreatLens fetches attacker-controlled URLs on purpose, so the fetcher is built to be safe to point at anything:
+
+- **No SSRF.** Every DNS answer is checked *at connect time*, so there is no rebinding window. Loopback, private, link-local, CGNAT, multicast and reserved ranges are refused, including the IPv4 addresses hidden inside IPv4-mapped, NAT64 and 6to4 IPv6 addresses. Each redirect hop is re-validated, and only `http`/`https` is allowed.
+- **Bounded.** Total time, response size (after decompression) and redirect count are capped. No cookies or credentials are ever sent.
+- **Nothing runs.** HTML and JavaScript are parsed as text and never executed. The web UI renders all page-derived content as text under a strict Content-Security-Policy, and shows analysed URLs defanged and non-clickable.
+- **The API is locked down.** It binds to localhost by default, rejects unknown `Host` headers when no token is set, allows CORS only for its own origin and browser extensions, compares tokens in constant time, rate-limits submissions and caps request bodies.
+
+The server's IP address is visible to the sites you analyse. If that matters, run it behind a VPN or egress proxy. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+### Limitations
+
+- Pages are analysed statically. Content that only appears after JavaScript runs, such as single-page-app login forms, may be missed. Script-driven redirects are reported, not followed.
+- Sites behind bot protection (Cloudflare challenges and similar) often can't be seen. The report says so and stays *Inconclusive* rather than guessing.
+- The brand registry covers about 30 commonly impersonated brands. Extend it in [`packages/core/src/brands.ts`](packages/core/src/brands.ts).
+
+## API
+
+| Method & path | Description |
+| --- | --- |
+| `GET /api/info` | Version, whether auth is required, enabled integrations. |
+| `POST /api/analyses` | Body `{ "url"?: string, "message"?: string }` → `202 { id, status }`. |
+| `GET /api/analyses/:id` | Full report. |
+| `GET /api/analyses/:id/events` | Server-Sent Events progress stream (`progress`, then `done`). |
+| `GET /api/analyses?q=&verdict=&limit=&offset=` | History. |
+| `PATCH /api/analyses/:id` | `{ label?, note? }`. |
+| `DELETE /api/analyses/:id` | Delete a report. |
+| `GET /api/analyses/:id/export?format=json\|stix` | Download JSON or a STIX 2.1 bundle. |
+
+```bash
+curl -s -X POST http://localhost:8787/api/analyses \
+  -H 'content-type: application/json' \
+  -d '{"url":"hxxps://paypa1-secure[.]com/login"}'
+```
+
+## Development
+
+```bash
+npm run dev         # server with reload + web UI rebuild on change
+npm run check       # typecheck + tests
+npm run build       # web UI, extension and server bundle
+```
+
+```
+packages/
+  core/       Shared schemas and pure heuristics (URL, message, brands, scoring). Runs in Node and in the browser.
+  server/     Express API: safe fetcher, page and cloaking analysis, VirusTotal, Gemini, SQLite, serves the web UI.
+  web/        Web console (TypeScript, no framework), built with esbuild.
+  extension/  Chrome MV3 extension (side panel, on-device scanning).
+tests/        Vitest suites, including end-to-end runs against local phishing fixtures.
+```
+
+## License
+
+[MIT](LICENSE)
