@@ -1,76 +1,62 @@
-import { ExtractedMessage } from "../types.js";
-import { quickScanVisibleText } from "../scanner/quick-scanner.js";
+import { collectLinks, isVisible, normalizeText, visibleText, type RawBlock, type SiteAdapter } from "./common.js";
 
 /**
- * Modular site adapter for Gmail Web (mail.google.com).
- * STATUS: Prototype adapter. Verified against Gmail-like synthetic DOM structures;
- * unverified against live authenticated Google user sessions.
+ * Gmail web (mail.google.com). Reads opened messages in the reading pane and,
+ * when no message is open, the visible inbox rows (sender, subject, snippet).
+ * Gmail's markup is obfuscated and changes; selectors are best-effort.
  */
-export const GMAIL_WEB_ADAPTER = {
+export const GMAIL_WEB_ADAPTER: SiteAdapter = {
   id: "gmail-web",
-  name: "Gmail Web (Modular Prototype)",
-  verified: false, // Live external site requiring user authentication - unverified
+  name: "Gmail",
+  observe: true,
 
-  canHandle(url: string): boolean {
-    return url.startsWith("https://mail.google.com");
+  matches(url) {
+    return url.protocol === "https:" && url.hostname === "mail.google.com";
   },
 
-  extractVisibleMessages(doc: Document): ExtractedMessage[] {
-    const results: ExtractedMessage[] = [];
+  extract(doc) {
+    const blocks: RawBlock[] = [];
+    const subject = normalizeText(doc.querySelector("h2.hP")?.textContent) || null;
 
-    // Gmail Web message containers in active reading pane
-    const messageContainers = doc.querySelectorAll<HTMLElement>("div[role='main'] div[data-message-id], div.adn.ads");
+    const messages = doc.querySelectorAll<HTMLElement>("div[data-message-id], div.adn.ads");
+    const seen = new Set<Element>();
+    for (const container of messages) {
+      // `div.adn` sits inside `[data-message-id]`; keep the outermost.
+      const root = container.closest("div[data-message-id]") ?? container;
+      if (seen.has(root) || !isVisible(root)) continue;
+      seen.add(root);
 
-    messageContainers.forEach(container => {
-      // Must be visible
-      if (container.offsetParent === null && container.style.display === "none") return;
+      const senderEl = root.querySelector<HTMLElement>(".gD[email], span[email]");
+      const senderName = normalizeText(senderEl?.getAttribute("name") ?? senderEl?.textContent);
+      const senderEmail = senderEl?.getAttribute("email") ?? "";
+      const sender = senderEmail && senderName && senderName !== senderEmail ? `${senderName} <${senderEmail}>` : senderEmail || senderName || null;
 
-      const id = container.getAttribute("data-message-id") || container.getAttribute("data-legacy-message-id") || `gmail-${Math.random()}`;
-      const senderEl = container.querySelector(".gD, [email]");
-      const sender = senderEl?.getAttribute("email") || senderEl?.textContent || "";
-      const subjectEl = doc.querySelector("h2.hP");
-      const subject = subjectEl?.textContent || "";
-
-      // Message body
-      const bodyEl = container.querySelector(".ii.gt, .a3s.aiL");
-      const bodyText = bodyEl?.textContent || "";
-      const visibleText = `${subject} ${bodyText}`.trim();
-
-      const extractedUrls: string[] = [];
-      bodyEl?.querySelectorAll<HTMLAnchorElement>("a").forEach(a => {
-        if (a.href && !a.href.startsWith("mailto:")) {
-          extractedUrls.push(a.href);
-        }
-      });
-
-      const { result, relevantExcerpt } = quickScanVisibleText(visibleText, extractedUrls);
-
-      results.push({
-        id,
-        sourceAdapter: "gmail-web",
-        sender: sender.trim(),
-        subject: subject.trim(),
-        visibleText,
-        extractedUrls,
-        relevantExcerpt,
-        quickScanResult: result
-      });
-    });
-
-    return results;
-  },
-
-  highlightMessage(doc: Document, messageId: string, highlight: boolean): void {
-    const el = doc.querySelector(`[data-message-id="${messageId}"]`) as HTMLElement;
-    if (el) {
-      if (highlight) {
-        el.style.outline = "3px solid #ef4444";
-        el.style.backgroundColor = "#fff1f2";
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else {
-        el.style.outline = "";
-        el.style.backgroundColor = "";
-      }
+      const body = root.querySelector(".a3s, .ii.gt");
+      if (!body) continue;
+      const text = visibleText(body);
+      if (!text) continue;
+      // The thread subject is scanned with the first message only, so a
+      // suspicious subject doesn't flag every reply in the thread.
+      blocks.push({ element: root, sender, subject: blocks.length ? null : subject, text, links: collectLinks(body) });
     }
+
+    if (blocks.length) return blocks;
+
+    // Inbox list view: no message open.
+    for (const row of doc.querySelectorAll<HTMLElement>("tr.zA")) {
+      if (!isVisible(row)) continue;
+      const senderEl = row.querySelector<HTMLElement>("[email]");
+      const rowSubject = normalizeText(row.querySelector(".bog")?.textContent) || null;
+      const snippet = normalizeText(row.querySelector(".y2")?.textContent).replace(/^[-–]\s*/, "");
+      if (!rowSubject && !snippet) continue;
+      blocks.push({
+        element: row,
+        sender: senderEl?.getAttribute("email") ?? (normalizeText(senderEl?.textContent) || null),
+        subject: rowSubject,
+        text: snippet,
+        links: []
+      });
+    }
+    return blocks;
   }
 };
