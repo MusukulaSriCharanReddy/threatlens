@@ -1,0 +1,24 @@
+services:
+  threatlens:
+    build: .
+    image: threatlens:latest
+    restart: unless-stopped
+    # Published on the host's loopback only. To expose it on your network,
+    # set API_TOKEN in .env first, then change to "8787:8787".
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - threatlens-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  threatlens-data:
