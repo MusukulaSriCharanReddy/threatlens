@@ -1,68 +1,72 @@
-import { getAdapterForUrl } from "./adapters/index.js";
-import { getSettings } from "./storage/settings.js";
-import { ExtensionMessage } from "./types.js";
+import { cleanupPage, clearHighlights, getAdapterForUrl, highlightItem, scanDocument } from "./adapters/index.js";
+import type { PageScan, RuntimeMessage } from "./types.js";
+
+/**
+ * Injected on demand (chrome.scripting.executeScript) or, for sites the user
+ * opted into, as a registered content script. Exposes a small API on the
+ * isolated-world `window` that the side panel calls via executeScript({ func }).
+ * Nothing here talks to the network.
+ */
+interface ThreatLensPageApi {
+  scan(): PageScan | null;
+  highlight(id: string): boolean;
+  clearHighlights(): number;
+  cleanup(): void;
+  dispose(): void;
+}
 
 declare global {
-  interface Window { __threatLensContentInitialized?: boolean }
+  interface Window {
+    __threatlens?: ThreatLensPageApi;
+  }
 }
 
-async function initContentScript(): Promise<void> {
-  if (window.__threatLensContentInitialized) return;
-  const adapter = getAdapterForUrl(window.location.href);
-  if (!adapter) return;
-  window.__threatLensContentInitialized = true;
+const OBSERVE_DEBOUNCE_MS = 1000;
 
-  const isAdapterEnabled = (settings: Awaited<ReturnType<typeof getSettings>>) => {
-    return adapter.id === "generic-web"
-      ? settings.enabledSites["generic-web"] !== false
-      : settings.enabledSites[adapter.id] === true;
-  };
+function install(): void {
+  // Re-injection (rescan, extension reload) replaces the previous instance.
+  try {
+    window.__threatlens?.dispose();
+  } catch {
+    // previous instance belonged to an invalidated extension context
+  }
+  clearHighlights(document);
 
-  const scan = async (): Promise<{ success: boolean; messages: ReturnType<typeof adapter.extractVisibleMessages> }> => {
-    const settings = await getSettings();
-    const enabled = settings.consentGranted && settings.scanningEnabled && isAdapterEnabled(settings);
-    if (!enabled) return { success: false, messages: [] };
-    const messages = adapter.extractVisibleMessages(document);
-    chrome.runtime.sendMessage({
-      type: "SCAN_RESULTS",
-      messages,
-      siteAdapter: adapter.id,
-      pageUrl: location.origin + location.pathname
-    } satisfies ExtensionMessage).catch(() => undefined);
-    return { success: true, messages };
-  };
-
-  chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
-    if (message.type === "SCAN_VISIBLE_MESSAGES") {
-      scan().then(sendResponse).catch(() => sendResponse({ success: false, messages: [] }));
-      return true;
-    }
-    if (message.type === "HIGHLIGHT_MESSAGE") {
-      adapter.highlightMessage?.(document, message.messageId, message.highlight);
-      sendResponse({ success: true });
-    }
-    if (message.type === "GET_SCAN_STATUS") {
-      getSettings().then(settings => sendResponse({
-        adapterId: adapter.id,
-        adapterName: adapter.name,
-        consentGranted: settings.consentGranted,
-        scanningEnabled: settings.scanningEnabled,
-        siteEnabled: settings.enabledSites[adapter.id] === true,
-        pageUrl: location.origin + location.pathname
-      }));
-      return true;
-    }
-  });
-
+  let observer: MutationObserver | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const observer = new MutationObserver(() => {
-    void getSettings().then(settings => {
-      if (!settings.consentGranted || !settings.scanningEnabled || !isAdapterEnabled(settings)) return;
+  let lastFingerprint = "";
+
+  const api: ThreatLensPageApi = {
+    scan: () => scanDocument(document, location.href),
+    highlight: id => highlightItem(document, id),
+    clearHighlights: () => clearHighlights(document),
+    cleanup: () => cleanupPage(document),
+    dispose: () => {
+      observer?.disconnect();
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { void scan(); }, 500);
-    });
+    }
+  };
+  window.__threatlens = api;
+
+  const adapter = getAdapterForUrl(location.href);
+  if (!adapter?.observe || !document.body) return;
+
+  // Mail and chat apps render messages as you navigate; rescan when they change.
+  const push = () => {
+    if (!chrome.runtime?.id) return api.dispose(); // extension was reloaded or removed
+    const scan = api.scan();
+    if (!scan) return;
+    const fingerprint = scan.items.map(i => `${i.id}:${i.verdict}`).join("|") + `#${scan.blocksScanned}`;
+    if (fingerprint === lastFingerprint) return;
+    lastFingerprint = fingerprint;
+    chrome.runtime.sendMessage({ type: "threatlens:auto-scan", scan } satisfies RuntimeMessage).catch(() => undefined);
+  };
+  observer = new MutationObserver(() => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(push, OBSERVE_DEBOUNCE_MS);
   });
-  if (document.body) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  observer.observe(document.body, { childList: true, subtree: true });
+  timer = setTimeout(push, OBSERVE_DEBOUNCE_MS);
 }
 
-void initContentScript();
+install();

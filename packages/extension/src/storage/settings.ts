@@ -1,97 +1,58 @@
-import { ExtensionSettings } from "../types.js";
+import type { ExtensionSettings } from "../types.js";
+
+export const CONSENT_VERSION = 1;
+export const DEFAULT_SERVER_URL = "http://localhost:8787";
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  consentGranted: false, // Affirmative user grant required before reading page content
-  consentVersion: "v1.0",
-  scanningEnabled: true, // Active once consent is granted; can be paused
-  enabledSites: {
-    "synthetic-fixture": true,
-    "gmail-web": false,
-    "whatsapp-web": false,
-    "generic-web": true
-  },
-  apiBaseUrl: "http://localhost:3001"
+  consentGranted: false,
+  consentVersion: CONSENT_VERSION,
+  serverUrl: DEFAULT_SERVER_URL,
+  apiToken: "",
+  autoScan: { "gmail-web": false, "whatsapp-web": false }
 };
 
-const STORAGE_KEY = "threatlens_settings";
+const STORAGE_KEY = "settings";
 
-/**
- * Retrieves the current extension settings from chrome.storage.local
- */
 export async function getSettings(): Promise<ExtensionSettings> {
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    const result = await chrome.storage.local.get(STORAGE_KEY);
-    if (result && result[STORAGE_KEY]) {
-      const stored = result[STORAGE_KEY] as Partial<ExtensionSettings>;
-      return {
-        ...DEFAULT_SETTINGS,
-        ...stored,
-        enabledSites: { ...DEFAULT_SETTINGS.enabledSites, ...(stored.enabledSites || {}) }
-      };
-    }
-  }
-  return { ...DEFAULT_SETTINGS };
+  const stored = (await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY] as Partial<ExtensionSettings> | undefined;
+  const merged: ExtensionSettings = {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    autoScan: { ...DEFAULT_SETTINGS.autoScan, ...(stored?.autoScan ?? {}) }
+  };
+  // Consent given for an older disclosure doesn't carry over.
+  if (merged.consentVersion !== CONSENT_VERSION) merged.consentGranted = false;
+  return merged;
 }
 
-/**
- * Updates extension settings in chrome.storage.local
- */
 export async function updateSettings(partial: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
   const current = await getSettings();
-  const updated: ExtensionSettings = {
+  const next: ExtensionSettings = {
     ...current,
     ...partial,
-    enabledSites: {
-      ...current.enabledSites,
-      ...(partial.enabledSites || {})
-    }
+    autoScan: { ...current.autoScan, ...(partial.autoScan ?? {}) }
   };
+  await chrome.storage.local.set({ [STORAGE_KEY]: next });
+  return next;
+}
 
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    await chrome.storage.local.set({ [STORAGE_KEY]: updated });
+export function grantConsent(): Promise<ExtensionSettings> {
+  return updateSettings({ consentGranted: true, consentVersion: CONSENT_VERSION });
+}
+
+/**
+ * Validates and normalises a server base URL: http(s) only, no credentials,
+ * no query or fragment, no trailing slash. Throws with a user-facing message.
+ */
+export function normalizeServerUrl(input: string): string {
+  const value = input.trim();
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Enter a full URL, for example http://localhost:8787.");
   }
-
-  return updated;
-}
-
-/**
- * Grants affirmative user consent for in-context visible message analysis.
- */
-export async function grantConsent(): Promise<ExtensionSettings> {
-  return updateSettings({
-    consentGranted: true,
-    scanningEnabled: true,
-    enabledSites: {
-      "synthetic-fixture": true,
-      "gmail-web": false,
-      "whatsapp-web": false,
-      "generic-web": true
-    }
-  });
-}
-
-/**
- * Immediately revokes user consent and disables scanning across all sites.
- */
-export async function revokeConsent(): Promise<ExtensionSettings> {
-  return updateSettings({
-    consentGranted: false,
-    scanningEnabled: false,
-    enabledSites: {
-      "synthetic-fixture": false,
-      "gmail-web": false,
-      "whatsapp-web": false,
-      "generic-web": false
-    }
-  });
-}
-
-/**
- * Toggles pause/active scanning state.
- */
-export async function toggleScanning(): Promise<boolean> {
-  const current = await getSettings();
-  const newState = !current.scanningEnabled;
-  await updateSettings({ scanningEnabled: newState });
-  return newState;
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The server URL must start with http:// or https://.");
+  if (url.username || url.password) throw new Error("Don't put credentials in the server URL. Use the API token field.");
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
