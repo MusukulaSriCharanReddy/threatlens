@@ -1,438 +1,524 @@
-import { getSettings, grantConsent, revokeConsent, toggleScanning, updateSettings } from "./storage/settings.js";
-import { ExtractedMessage, ExtensionMessage, ExtensionSettings } from "./types.js";
-import { getAdapterForUrl } from "./adapters/index.js";
+import type { Verdict } from "@threatlens/core";
+import { ApiError, getServerInfo, reportUrl } from "./api.js";
+import { setScanBadge } from "./badge.js";
+import { defang, plural, verdictLabel } from "./format.js";
+import { INVESTIGATION_PREFIX, clearInvestigations, listInvestigations } from "./investigations.js";
+import { AUTO_SCAN_SITES, disableAutoScan, enableAutoScan, reconcileAutoScan, revokeAllSiteAccess } from "./sites.js";
+import { getSettings, grantConsent, normalizeServerUrl, updateSettings } from "./storage/settings.js";
+import type { ExtensionSettings, Investigation, ItemSignal, PageScan, RuntimeMessage, ScannedItem, SiteId } from "./types.js";
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const viewConsent = $("view-consent");
-const viewActive = $("view-active");
-const viewSettings = $("view-settings");
-const btnGrantConsent = $("btn-grant-consent") as HTMLButtonElement;
-const btnTogglePause = $("btn-toggle-pause") as HTMLButtonElement;
-const pauseStatusIndicator = $("pause-status-indicator");
-const btnOpenSettings = $("btn-open-settings") as HTMLButtonElement;
-const btnCloseSettings = $("btn-close-settings") as HTMLButtonElement;
-const btnRevokeConsent = $("btn-revoke-consent") as HTMLButtonElement;
-const btnRefreshScan = $("btn-refresh-scan") as HTMLButtonElement;
-const siteAdapterBadge = $("site-adapter-badge");
-const messagesContainer = $("messages-container");
-const investigationCard = $("investigation-status-card");
-const invStatusPill = $("inv-status-pill");
-const invMessageText = $("inv-message-text");
-const invId = $("inv-id");
-const btnOpenWebReport = $("btn-open-web-report") as HTMLButtonElement;
-const btnDismissInv = $("btn-dismiss-inv") as HTMLButtonElement;
-const toggleScanningActive = $("toggle-scanning-active") as HTMLInputElement;
+/* ------------------------------------------------------------------ */
+/* DOM helpers: everything from pages or the API goes in as textContent */
+/* ------------------------------------------------------------------ */
 
-const siteToggles: Record<string, HTMLInputElement> = {
-  "generic-web": $("toggle-adapter-generic") as HTMLInputElement,
-  "synthetic-fixture": $("toggle-adapter-synthetic") as HTMLInputElement,
-  "gmail-web": $("toggle-adapter-gmail") as HTMLInputElement,
-  "whatsapp-web": $("toggle-adapter-whatsapp") as HTMLInputElement
+type Child = Node | string | null | undefined | false;
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: { class?: string; text?: string; title?: string; type?: string; onClick?: (e: MouseEvent) => void } = {},
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (props.class) el.className = props.class;
+  if (props.text !== undefined) el.textContent = props.text;
+  if (props.title) el.title = props.title;
+  if (props.type && el instanceof HTMLButtonElement) el.type = props.type as "button";
+  if (props.onClick) (el as HTMLElement).addEventListener("click", props.onClick);
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return el;
+}
+
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const ui = {
+  viewConsent: byId("view-consent"),
+  viewActive: byId("view-active"),
+  viewSettings: byId("view-settings"),
+  btnSettings: byId<HTMLButtonElement>("btn-open-settings"),
+  btnCloseSettings: byId<HTMLButtonElement>("btn-close-settings"),
+  btnGrant: byId<HTMLButtonElement>("btn-grant-consent"),
+  btnRescan: byId<HTMLButtonElement>("btn-rescan"),
+  siteDot: byId("site-status-dot"),
+  siteTitle: byId("site-title"),
+  siteMeta: byId("site-meta"),
+  results: byId("scan-results"),
+  linkChecks: byId("link-checks"),
+  serverForm: byId<HTMLFormElement>("server-form"),
+  inputServer: byId<HTMLInputElement>("input-server-url"),
+  inputToken: byId<HTMLInputElement>("input-api-token"),
+  btnTest: byId<HTMLButtonElement>("btn-test-server"),
+  serverStatus: byId("server-status"),
+  sitesStatus: byId("sites-status"),
+  btnRevoke: byId<HTMLButtonElement>("btn-revoke-consent"),
+  siteToggles: {
+    "gmail-web": byId<HTMLInputElement>("toggle-gmail-web"),
+    "whatsapp-web": byId<HTMLInputElement>("toggle-whatsapp-web")
+  } satisfies Record<SiteId, HTMLInputElement>
 };
 
-const SITE_ACCESS: Record<string, { origins: string[]; matches: string[]; name: string }> = {
-  "synthetic-fixture": {
-    name: "Synthetic ThreatLens Lab",
-    origins: ["http://localhost:4001/*", "http://127.0.0.1:4001/*"],
-    matches: ["http://localhost:4001/fixtures/*", "http://127.0.0.1:4001/fixtures/*"]
-  },
-  "gmail-web": { name: "Gmail Web", origins: ["https://mail.google.com/*"], matches: ["https://mail.google.com/*"] },
-  "whatsapp-web": { name: "WhatsApp Web", origins: ["https://web.whatsapp.com/*"], matches: ["https://web.whatsapp.com/*"] },
-  "generic-web": { name: "Universal Web", origins: ["*://*/*"], matches: ["<all_urls>"] }
-};
+/* ------------------------------------------------------------------ */
+/* State                                                               */
+/* ------------------------------------------------------------------ */
 
-let currentSettings: ExtensionSettings;
-let lastMessages: ExtractedMessage[] = [];
+let settings: ExtensionSettings;
+let windowId: number | undefined;
+let currentTabId: number | undefined;
+let lastScan: PageScan | null = null;
+let highlightedId: string | null = null;
+let investigations: Investigation[] = [];
+let scanSeq = 0;
+/** Investigation slots inside item cards, keyed by investigation key. */
+const invSlots = new Map<string, HTMLElement>();
 
-async function refreshView(scan = true): Promise<void> {
-  currentSettings = await getSettings();
-  const hasConsent = currentSettings.consentGranted;
-  viewConsent.style.display = hasConsent ? "none" : "block";
-  viewActive.style.display = hasConsent ? "block" : "none";
+type View = "consent" | "active" | "settings";
 
-  if (!hasConsent) {
-    viewSettings.style.display = "none";
-    btnTogglePause.style.display = "none";
-    messagesContainer.replaceChildren();
+function showView(view: View): void {
+  ui.viewConsent.hidden = view !== "consent";
+  ui.viewActive.hidden = view !== "active";
+  ui.viewSettings.hidden = view !== "settings";
+  ui.btnSettings.hidden = view === "consent";
+  if (view === "settings") fillSettingsForm();
+}
+
+function setNotice(el: HTMLElement, kind: "info" | "ok" | "error" | null, message = ""): void {
+  el.hidden = !kind;
+  el.className = kind ? `notice notice-${kind}` : "notice";
+  el.textContent = message;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scanning the current tab                                            */
+/* ------------------------------------------------------------------ */
+
+async function activeTabId(): Promise<number | undefined> {
+  const [tab] = await chrome.tabs.query({ active: true, ...(windowId !== undefined ? { windowId } : { currentWindow: true }) });
+  return tab?.id;
+}
+
+function describeInjectionError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/chrome:\/\/|chrome-extension:\/\/|extensions gallery|webstore|edge:\/\/|about:|devtools/i.test(message)) {
+    return "Browser pages and the Chrome Web Store can't be scanned.";
+  }
+  if (/permission|cannot access/i.test(message)) {
+    return "ThreatLens hasn't been given access to this tab. Click the ThreatLens toolbar button (Alt+Shift+T) while on it to scan.";
+  }
+  if (/no tab|tab was closed|frame/i.test(message)) return "This tab isn't available to scan.";
+  return "This page couldn't be scanned.";
+}
+
+async function scanCurrentTab(): Promise<void> {
+  if (!settings?.consentGranted) return;
+  const seq = ++scanSeq;
+  const tabId = await activeTabId();
+  if (seq !== scanSeq) return;
+  currentTabId = tabId;
+  highlightedId = null;
+  if (tabId === undefined) {
+    renderScanError("No active tab.");
     return;
   }
-
-  btnTogglePause.style.display = "inline-block";
-  pauseStatusIndicator.textContent = currentSettings.scanningEnabled ? "● ACTIVE" : "❚❚ PAUSED";
-  pauseStatusIndicator.className = `status-pill ${currentSettings.scanningEnabled ? "active" : "paused"}`;
-  toggleScanningActive.checked = currentSettings.scanningEnabled;
-
-  for (const [id, toggle] of Object.entries(siteToggles)) {
-    if (toggle) {
-      toggle.checked = currentSettings.enabledSites[id] !== false;
-    }
-  }
-
-  if (scan && currentSettings.scanningEnabled) {
-    await requestTabScan();
-  }
-}
-
-async function activeTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
-}
-
-function showEmpty(text: string): void {
-  showEmptyWithAction(text);
-}
-
-function showEmptyWithAction(text: string, actionLabel?: string, onAction?: () => void): void {
-  messagesContainer.replaceChildren();
-  const empty = document.createElement("div");
-  empty.className = "empty-state";
-
-  const icon = document.createElement("div");
-  icon.className = "empty-icon";
-  icon.textContent = "🛡️";
-
-  const p = document.createElement("p");
-  p.textContent = text;
-  empty.append(icon, p);
-
-  if (actionLabel && onAction) {
-    const btn = document.createElement("button");
-    btn.className = "primary-btn";
-    btn.style.marginTop = "14px";
-    btn.style.fontSize = "12px";
-    btn.style.padding = "7px 14px";
-    btn.textContent = actionLabel;
-    btn.addEventListener("click", onAction);
-    empty.append(btn);
-  }
-
-  messagesContainer.append(empty);
-}
-
-async function requestTabScan(): Promise<void> {
-  const tab = await activeTab();
-  if (!tab?.id || !tab.url) return showEmpty("No active browser tab is available.");
-
-  const url = tab.url;
-
-  // If on the ThreatLens Dashboard, provide friendly guidance
-  const isDashboard = url.includes(":3000") || url.includes(":3002");
-  if (isDashboard) {
-    siteAdapterBadge.textContent = "ThreatLens Web Console";
-    showEmpty(
-      "ThreatLens Copilot Active. Navigate to any website, webmail tab, or message portal to monitor in-context threats."
-    );
-    return;
-  }
-
-  const adapter = getAdapterForUrl(url);
-  if (!adapter) {
-    const host = (() => { try { return new URL(url).hostname; } catch { return ""; } })();
-    siteAdapterBadge.textContent = "Unsupported protocol";
-    showEmpty(
-      host ? `ThreatLens is not active on ${host}.` : "This protocol (e.g. chrome://) cannot be inspected."
-    );
-    return;
-  }
-
-  // Attempt proactive script injection if needed
+  setSiteBar("scanning", "Scanning…", "");
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ["dist/content.js"]
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/content.js"] });
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => window.__threatlens?.scan() ?? null
     });
+    if (seq !== scanSeq) return;
+    const scan = (injection?.result ?? null) as PageScan | null;
+    if (!scan) {
+      renderScanError("This page type isn't supported.");
+      return;
+    }
+    renderScan(scan);
+    await setScanBadge(tabId, scan);
+  } catch (error) {
+    if (seq !== scanSeq) return;
+    renderScanError(describeInjectionError(error));
+  }
+}
+
+async function callPage<T>(func: (...args: string[]) => T, ...args: string[]): Promise<T | null> {
+  if (currentTabId === undefined) return null;
+  try {
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: currentTabId }, func, args });
+    return (res?.result ?? null) as T | null;
   } catch {
-    // Content script may already be injected
-  }
-
-  chrome.tabs.sendMessage(tab.id, { type: "SCAN_VISIBLE_MESSAGES" } satisfies ExtensionMessage, async response => {
-    if (chrome.runtime.lastError || !response?.success) {
-      siteAdapterBadge.textContent = "Protected · Active Scan";
-      showEmptyWithAction(
-        `Scanning enabled for ${adapter.name}. No active threats or unverified forms detected.`,
-        "Rescan Visible Content",
-        () => void requestTabScan()
-      );
-      return;
-    }
-    renderMessages(response.messages || [], response.siteAdapter || adapter.name);
-  });
-}
-
-function renderMessages(messages: ExtractedMessage[], adapter: string): void {
-  lastMessages = messages;
-  siteAdapterBadge.textContent = `Active · ${adapter}`;
-  messagesContainer.replaceChildren();
-
-  if (!messages.length) {
-    return showEmpty("No high-risk messages or unverified links visible on screen.");
-  }
-
-  for (const msg of messages) {
-    const card = document.createElement("article");
-    card.className = `message-card ${msg.quickScanResult.verdict}`;
-
-    const heading = document.createElement("div");
-    heading.className = "msg-header";
-
-    const sender = document.createElement("span");
-    sender.className = "msg-sender";
-    sender.textContent = msg.sender || msg.subject || "Visible Element";
-
-    const verdict = document.createElement("span");
-    verdict.className = `verdict-tag ${msg.quickScanResult.verdict === "concerning" ? "concerning-red" : msg.quickScanResult.verdict}`;
-    verdict.textContent = msg.quickScanResult.verdict === "concerning" ? "⚠️ Concern Detected" : msg.quickScanResult.verdict === "inconclusive" ? "Needs Closer Look" : "Benign / Verified";
-
-    heading.append(sender, verdict);
-    card.append(heading);
-
-    for (const reason of msg.quickScanResult.reasons.slice(0, 3)) {
-      const p = document.createElement("p");
-      p.className = "msg-reasons";
-      p.textContent = reason;
-      card.append(p);
-    }
-
-    if (msg.quickScanResult.candidateLink) {
-      const link = document.createElement("div");
-      link.className = "msg-link-box";
-      try {
-        const u = new URL(msg.quickScanResult.candidateLink);
-        link.textContent = `🔗 ${u.host}${u.pathname}`;
-      } catch {
-        link.textContent = msg.quickScanResult.candidateLink;
-      }
-      card.append(link);
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "msg-actions";
-
-    const highlight = document.createElement("button");
-    highlight.className = "btn-highlight";
-    highlight.textContent = "Highlight";
-    highlight.addEventListener("click", async () => {
-      const tab = await activeTab();
-      if (tab?.id) {
-        chrome.tabs.sendMessage(tab.id, { type: "HIGHLIGHT_MESSAGE", messageId: msg.id, highlight: true } satisfies ExtensionMessage);
-      }
-    });
-    actions.append(highlight);
-
-    if (msg.quickScanResult.candidateLink) {
-      const investigate = document.createElement("button");
-      investigate.className = "btn-investigate";
-      investigate.textContent = "⚡ Deep Sandbox";
-      investigate.addEventListener("click", () => void startInvestigation(msg));
-      actions.append(investigate);
-    }
-
-    card.append(actions);
-    messagesContainer.append(card);
+    return null;
   }
 }
 
-async function startInvestigation(msg: ExtractedMessage): Promise<void> {
-  const url = msg.quickScanResult.candidateLink;
-  if (!url) return;
-
-  investigationCard.style.display = "block";
-  invStatusPill.textContent = "SUBMITTING";
-  invStatusPill.className = "status-pill paused";
-  invMessageText.textContent = "Submitting excerpt & destination link to egress-isolated ThreatLens sandbox...";
-  invId.textContent = "";
-
-  chrome.runtime.sendMessage({
-    type: "START_INVESTIGATION",
-    messageId: msg.id,
-    excerpt: msg.relevantExcerpt,
-    url,
-    adapter: msg.sourceAdapter
-  } satisfies ExtensionMessage, response => {
-    if (chrome.runtime.lastError || !response?.success) {
-      invStatusPill.textContent = "OFFLINE";
-      invMessageText.textContent = response?.error || "Could not reach the ThreatLens API on localhost:3001. Ensure backend is running.";
-      return;
-    }
-    invId.textContent = response.analysisId.slice(0, 12);
-    void pollAnalysis(response.analysisId);
-  });
-}
-
-async function pollAnalysis(id: string): Promise<void> {
-  const terminal = ["completed", "partial", "failed", "cancelled"];
-
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      currentSettings = await getSettings();
-      const response = await fetch(`${currentSettings.apiBaseUrl}/api/v1/analyses/${encodeURIComponent(id)}`);
-      if (!response.ok) throw new Error("The report could not be loaded.");
-
-      const body = await response.json();
-      const analysis = body.analysis;
-      const assessment = body.assessment;
-
-      const verdictStr = assessment?.verdict?.replaceAll("_", " ").toUpperCase() || analysis.status.toUpperCase();
-      invStatusPill.textContent = verdictStr;
-      invStatusPill.className = `status-pill ${assessment?.severity?.band === "high" || assessment?.severity?.band === "critical" ? "status-pill paused" : "status-pill active"}`;
-
-      if (assessment) {
-        const reason = assessment.reasons?.[0]?.text || "Analysis completed with the coverage shown in the report.";
-        const intel = (assessment as any)?.threatIntel;
-        const intelText = intel
-          ? `[Threat Intel: ${intel.stats.malicious}/${intel.stats.malicious + intel.stats.suspicious + intel.stats.harmless + intel.stats.undetected} engines flagged malicious] `
-          : "";
-        invMessageText.textContent = `${intelText}${reason} ${assessment.limitations?.[0] || ""}`.trim();
-        btnOpenWebReport.style.display = "block";
-        btnOpenWebReport.onclick = () => {
-          chrome.tabs.create({ url: `http://localhost:3000/?analysisId=${encodeURIComponent(id)}` });
-        };
-        if (terminal.includes(analysis.status)) return;
-      } else if (terminal.includes(analysis.status)) {
-        invMessageText.textContent = analysis.status === "partial"
-          ? "Investigation ended with incomplete coverage. Public destination isolated."
-          : `Investigation ${analysis.status}.`;
-        btnOpenWebReport.style.display = "block";
-        btnOpenWebReport.onclick = () => {
-          chrome.tabs.create({ url: `http://localhost:3000/?analysisId=${encodeURIComponent(id)}` });
-        };
-        return;
-      }
-    } catch (error) {
-      invMessageText.textContent = error instanceof Error ? error.message : "Waiting for telemetry...";
-    }
-    await new Promise(resolve => setTimeout(resolve, 1000));
+async function toggleHighlight(item: ScannedItem): Promise<void> {
+  if (highlightedId === item.id) {
+    await callPage(() => window.__threatlens?.clearHighlights() ?? 0);
+    highlightedId = null;
+  } else {
+    const ok = await callPage((id: string) => window.__threatlens?.highlight(id) ?? false, item.id);
+    highlightedId = ok ? item.id : null;
+    if (!ok) ui.siteMeta.textContent = "That item is no longer on the page. Rescan to refresh.";
   }
-
-  invStatusPill.textContent = "COMPLETED";
-  invMessageText.textContent = "The report is ready in the ThreatLens Console.";
+  if (lastScan) renderScan(lastScan);
 }
 
-async function registerSiteScript(siteId: string): Promise<void> {
-  const config = SITE_ACCESS[siteId];
-  if (!config) return;
+/* ------------------------------------------------------------------ */
+/* Rendering                                                           */
+/* ------------------------------------------------------------------ */
 
-  await chrome.scripting.unregisterContentScripts({ ids: [siteId] }).catch(() => undefined);
-  await chrome.scripting.registerContentScripts([{
-    id: siteId,
-    matches: config.matches,
-    js: ["dist/content.js"],
-    runAt: "document_idle",
-    persistAcrossSessions: true
-  }]);
+const VERDICT_CLASS: Record<Verdict, string> = {
+  dangerous: "v-dangerous",
+  suspicious: "v-suspicious",
+  inconclusive: "v-inconclusive",
+  low_risk: "v-low"
+};
 
-  const tab = await activeTab();
-  if (tab?.id && config.matches.some(pattern => {
-    const prefix = pattern.replace("/*", "");
-    return tab.url?.startsWith(prefix);
-  })) {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/content.js"] }).catch(() => undefined);
-  }
+function verdictTag(verdict: Verdict, score: number | null): HTMLElement {
+  return h("span", { class: `verdict-tag ${VERDICT_CLASS[verdict]}` }, verdictLabel(verdict), score !== null ? h("span", { class: "score", text: ` ${score}` }) : null);
 }
 
-async function setSiteEnabled(siteId: string, enabled: boolean): Promise<void> {
-  if (siteId === "generic-web") {
-    await updateSettings({ enabledSites: { ...currentSettings.enabledSites, "generic-web": enabled } });
-    await refreshView();
+function signalList(signals: ItemSignal[]): HTMLElement | null {
+  if (!signals.length) return null;
+  return h("ul", { class: "signal-list" }, ...signals.map(s => h("li", { class: `sev-${s.severity}`, title: s.severity }, h("span", { class: "sev-dot" }), s.title)));
+}
+
+function setSiteBar(state: "scanning" | "ok" | "warn" | "danger" | "error", title: string, meta: string): void {
+  ui.siteDot.className = `status-dot dot-${state}`;
+  ui.siteTitle.textContent = title;
+  ui.siteMeta.textContent = meta;
+}
+
+function renderScanError(message: string): void {
+  lastScan = null;
+  invSlots.clear();
+  setSiteBar("error", "Not scanned", "");
+  ui.results.replaceChildren(h("div", { class: "empty-state" }, h("p", { text: "Nothing to show for this tab" }), h("span", { class: "hint", text: message })));
+}
+
+function itemKey(scan: PageScan, item: ScannedItem): string {
+  return `item:${scan.pageUrl}#${item.id}`;
+}
+
+function renderScan(scan: PageScan): void {
+  lastScan = scan;
+  invSlots.clear();
+  const flagged = scan.items.filter(i => i.verdict === "dangerous" || i.verdict === "suspicious");
+  const state = scan.items.some(i => i.verdict === "dangerous") ? "danger" : flagged.length ? "warn" : "ok";
+  const where = scan.adapterId === "generic-web" ? scan.title || scan.pageUrl : `${scan.adapterName}${scan.title ? ` · ${scan.title}` : ""}`;
+  setSiteBar(
+    state,
+    where || "Current tab",
+    `${plural(scan.blocksScanned, "block")} checked · ${flagged.length ? `${flagged.length} flagged` : "nothing flagged"} · ${new Date(scan.scannedAt).toLocaleTimeString()}`
+  );
+
+  if (!scan.items.length) {
+    ui.results.replaceChildren(
+      h(
+        "div",
+        { class: "empty-state" },
+        h("p", { text: "No links or warning signs found" }),
+        h("span", { class: "hint", text: "ThreatLens checked the visible text on this page. Use Rescan after new messages load." })
+      )
+    );
     return;
   }
 
-  const config = SITE_ACCESS[siteId];
-  if (!config) return;
+  const cards = scan.items.map(item => renderItem(scan, item));
+  const footer = scan.notListed
+    ? h("p", { class: "list-footnote", text: `${plural(scan.notListed, "other block")} had no links or warning signs and aren't listed.` })
+    : null;
+  ui.results.replaceChildren(...cards, ...(footer ? [footer] : []));
+  renderInvestigations();
+}
 
-  if (enabled) {
-    if (!currentSettings.consentGranted) {
-      if (siteToggles[siteId]) siteToggles[siteId].checked = false;
-      return;
+function renderItem(scan: PageScan, item: ScannedItem): HTMLElement {
+  const key = itemKey(scan, item);
+  const heading = item.sender ?? item.subject ?? (item.adapter === "generic-web" ? "Page content" : "Message");
+  const slot = h("div", { class: "inv-slot" });
+  invSlots.set(key, slot);
+  const running = investigations.some(i => i.key === key && isActive(i));
+
+  return h(
+    "article",
+    { class: `message-card ${VERDICT_CLASS[item.verdict]}` },
+    h("div", { class: "msg-header" }, h("span", { class: "msg-sender", text: heading, title: heading }), verdictTag(item.verdict, item.score)),
+    item.sender && item.subject ? h("div", { class: "msg-subject", text: item.subject }) : null,
+    item.preview ? h("p", { class: "msg-preview", text: item.preview }) : null,
+    signalList(item.signals.slice(0, 3)),
+    item.primaryUrl
+      ? h(
+          "div",
+          { class: "msg-link-box", title: "Shown defanged so it can't be clicked" },
+          defang(item.primaryUrl),
+          item.linkCount > 1 ? h("span", { class: "more-links", text: ` +${item.linkCount - 1} more` }) : null
+        )
+      : null,
+    h(
+      "div",
+      { class: "msg-actions" },
+      h("button", { class: "btn-highlight", type: "button", text: highlightedId === item.id ? "Hide on page" : "Show on page", onClick: () => void toggleHighlight(item) }),
+      h("button", {
+        class: "btn-investigate",
+        type: "button",
+        text: running ? "Investigating…" : "Investigate",
+        title: "Send this link and a short excerpt to your ThreatLens server",
+        onClick: e => void investigate(key, item, e.currentTarget as HTMLButtonElement)
+      })
+    ),
+    slot
+  );
+}
+
+function isActive(inv: Investigation): boolean {
+  return inv.status === "submitting" || inv.status === "queued" || inv.status === "running";
+}
+
+const STATUS_TEXT: Record<Investigation["status"], string> = {
+  submitting: "Sending to your server…",
+  queued: "Queued on your server…",
+  running: "Analyzing…",
+  completed: "Analysis complete",
+  failed: "Analysis failed",
+  error: "Couldn't complete"
+};
+
+function renderInvestigation(inv: Investigation, onDismiss?: () => void): HTMLElement {
+  const card = h("div", { class: `inv-result inv-${inv.status}` });
+  const header = h(
+    "div",
+    { class: "inv-header" },
+    h("div", { class: "inv-title-row" }, isActive(inv) ? h("span", { class: "radar-dot" }) : null, h("span", { class: "card-title", text: STATUS_TEXT[inv.status] })),
+    inv.verdict ? verdictTag(inv.verdict, inv.score) : null
+  );
+  card.append(header);
+  if (inv.target && inv.origin === "context-menu") card.append(h("div", { class: "msg-link-box", text: defang(inv.target) }));
+  if (inv.summary) card.append(h("p", { class: "inv-summary", text: inv.summary }));
+  const signals = signalList(inv.signals);
+  if (signals) card.append(signals);
+
+  if (inv.error) {
+    card.append(h("p", { class: "notice notice-error", text: inv.error.message }));
+    if (inv.error.kind === "auth" || inv.error.kind === "unreachable") {
+      card.append(h("button", { class: "secondary-btn", type: "button", text: "Open settings", onClick: () => showView("settings") }));
     }
-    const granted = await chrome.permissions.request({ origins: config.origins }).catch(() => true);
-    if (!granted) {
-      if (siteToggles[siteId]) siteToggles[siteId].checked = false;
-      siteAdapterBadge.textContent = `${config.name} access was not granted`;
-      return;
-    }
-    await updateSettings({ enabledSites: { ...currentSettings.enabledSites, [siteId]: true } });
-    await registerSiteScript(siteId);
-  } else {
-    await chrome.scripting.unregisterContentScripts({ ids: [siteId] }).catch(() => undefined);
-    await chrome.permissions.remove({ origins: config.origins }).catch(() => undefined);
-    await updateSettings({ enabledSites: { ...currentSettings.enabledSites, [siteId]: false } });
   }
-  await refreshView();
+
+  const actions = h("div", { class: "msg-actions" });
+  if (inv.analysisId) {
+    const id = inv.analysisId;
+    actions.append(
+      h("button", {
+        class: "btn-investigate",
+        type: "button",
+        text: "Open full report",
+        onClick: () => void chrome.tabs.create({ url: reportUrl(inv.serverUrl, id) })
+      })
+    );
+  }
+  if (onDismiss) actions.append(h("button", { class: "btn-highlight", type: "button", text: "Dismiss", onClick: onDismiss }));
+  if (actions.childElementCount) card.append(actions);
+  return card;
 }
 
-async function revokeEverything(): Promise<void> {
-  await revokeConsent();
-  await chrome.scripting.unregisterContentScripts().catch(() => undefined);
-  await chrome.permissions.remove({ origins: Object.values(SITE_ACCESS).flatMap(site => site.origins) }).catch(() => undefined);
-  lastMessages = [];
-  investigationCard.style.display = "none";
-  await refreshView(false);
+function renderInvestigations(): void {
+  for (const [key, slot] of invSlots) {
+    const inv = investigations.find(i => i.key === key);
+    slot.replaceChildren(...(inv ? [renderInvestigation(inv)] : []));
+  }
+
+  const linkChecks = investigations.filter(i => i.origin === "context-menu").slice(0, 3);
+  ui.linkChecks.replaceChildren(
+    ...linkChecks.map(inv =>
+      h(
+        "div",
+        { class: "card investigation-card" },
+        h("div", { class: "card-kicker", text: "Link check" }),
+        renderInvestigation(inv, () => void chrome.storage.session.remove(INVESTIGATION_PREFIX + inv.key))
+      )
+    )
+  );
 }
 
-btnGrantConsent.addEventListener("click", async () => {
-  await grantConsent();
+async function refreshInvestigations(): Promise<void> {
+  investigations = await listInvestigations();
+  // Re-rendering the scan also refreshes each item's Investigate button state.
+  if (lastScan && !ui.viewActive.hidden) renderScan(lastScan);
+  else renderInvestigations();
+}
+
+async function investigate(key: string, item: ScannedItem, button: HTMLButtonElement): Promise<void> {
+  button.disabled = true;
+  button.textContent = "Investigating…";
+  const message: RuntimeMessage = { type: "threatlens:investigate", key, url: item.primaryUrl, message: item.excerpt || null };
+  const response = (await chrome.runtime.sendMessage(message).catch(() => null)) as { ok: boolean; error?: string } | null;
+  if (!response?.ok) {
+    button.disabled = false;
+    button.textContent = "Investigate";
+    const slot = invSlots.get(key);
+    slot?.replaceChildren(h("p", { class: "notice notice-error", text: response?.error ?? "Couldn't start the investigation." }));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings                                                            */
+/* ------------------------------------------------------------------ */
+
+function fillSettingsForm(): void {
+  ui.inputServer.value = settings.serverUrl;
+  ui.inputToken.value = settings.apiToken;
+  for (const site of Object.keys(ui.siteToggles) as SiteId[]) ui.siteToggles[site].checked = settings.autoScan[site];
+  setNotice(ui.serverStatus, null);
+  setNotice(ui.sitesStatus, null);
+}
+
+function readServerForm(): { serverUrl: string; apiToken: string } {
+  return { serverUrl: normalizeServerUrl(ui.inputServer.value), apiToken: ui.inputToken.value.trim() };
+}
+
+ui.serverForm.addEventListener("submit", async e => {
+  e.preventDefault();
   try {
-    await registerSiteScript("synthetic-fixture");
-  } catch {}
-  await refreshView(true);
-});
-
-btnTogglePause.addEventListener("click", async () => {
-  await toggleScanning();
-  await refreshView();
-});
-
-btnOpenSettings.addEventListener("click", () => {
-  viewConsent.style.display = "none";
-  viewActive.style.display = "none";
-  viewSettings.style.display = "block";
-});
-
-btnCloseSettings.addEventListener("click", async () => {
-  viewSettings.style.display = "none";
-  await refreshView();
-});
-
-btnRevokeConsent.addEventListener("click", () => void revokeEverything());
-btnRefreshScan.addEventListener("click", () => void requestTabScan());
-
-btnDismissInv.addEventListener("click", () => {
-  investigationCard.style.display = "none";
-  btnOpenWebReport.style.display = "none";
-});
-
-toggleScanningActive.addEventListener("change", async () => {
-  await updateSettings({ scanningEnabled: toggleScanningActive.checked });
-  await refreshView();
-});
-
-for (const [siteId, toggle] of Object.entries(siteToggles)) {
-  if (toggle) {
-    toggle.addEventListener("change", () => void setSiteEnabled(siteId, toggle.checked));
+    const values = readServerForm();
+    settings = await updateSettings(values);
+    ui.inputServer.value = settings.serverUrl;
+    setNotice(ui.serverStatus, "ok", "Saved.");
+  } catch (error) {
+    setNotice(ui.serverStatus, "error", error instanceof Error ? error.message : "Couldn't save.");
   }
+});
+
+ui.btnTest.addEventListener("click", async () => {
+  let values: { serverUrl: string; apiToken: string };
+  try {
+    values = readServerForm();
+  } catch (error) {
+    setNotice(ui.serverStatus, "error", error instanceof Error ? error.message : "Invalid server URL.");
+    return;
+  }
+  ui.btnTest.disabled = true;
+  setNotice(ui.serverStatus, "info", "Connecting…");
+  try {
+    const info = await getServerInfo(values);
+    if (info?.name !== "threatlens") {
+      setNotice(ui.serverStatus, "error", "Something answered at that address, but it isn't a ThreatLens server.");
+      return;
+    }
+    const parts = [
+      `Connected to ThreatLens ${info.version}.`,
+      `VirusTotal ${info.integrations.virustotal ? "on" : "off"}.`,
+      `AI summary ${info.integrations.ai ? `on${info.integrations.aiModel ? ` (${info.integrations.aiModel})` : ""}` : "off"}.`
+    ];
+    if (info.authRequired && !values.apiToken) {
+      setNotice(ui.serverStatus, "error", `${parts.join(" ")} This server requires an API token; add one to investigate.`);
+      return;
+    }
+    if (info.authRequired) parts.push("Token required.");
+    const saved = settings.serverUrl === values.serverUrl && settings.apiToken === values.apiToken;
+    setNotice(ui.serverStatus, "ok", `${parts.join(" ")}${saved ? "" : " Remember to save."}`);
+  } catch (error) {
+    setNotice(ui.serverStatus, "error", error instanceof ApiError || error instanceof Error ? error.message : "Connection failed.");
+  } finally {
+    ui.btnTest.disabled = false;
+  }
+});
+
+for (const site of Object.keys(ui.siteToggles) as SiteId[]) {
+  const toggle = ui.siteToggles[site];
+  toggle.addEventListener("change", () => {
+    // enableAutoScan must be the first call in the gesture (permissions.request).
+    const task = toggle.checked ? enableAutoScan(site) : disableAutoScan(site).then(() => true);
+    void task
+      .then(async ok => {
+        settings = await getSettings();
+        toggle.checked = settings.autoScan[site];
+        if (!ok) setNotice(ui.sitesStatus, "error", `Chrome didn't grant access to ${AUTO_SCAN_SITES[site].name}, so automatic scanning stays off.`);
+        else setNotice(ui.sitesStatus, "ok", `Automatic scanning ${toggle.checked ? "on" : "off"} for ${AUTO_SCAN_SITES[site].name}.${toggle.checked ? " Reload open tabs of that site to start." : ""}`);
+      })
+      .catch(error => {
+        toggle.checked = !toggle.checked;
+        setNotice(ui.sitesStatus, "error", error instanceof Error ? error.message : "Couldn't change that setting.");
+      });
+  });
 }
 
-chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
-  if (message.type === "DISPLAY_SCAN_RESULTS") {
-    renderMessages(message.messages, message.siteAdapter);
+let revokeArmed: ReturnType<typeof setTimeout> | undefined;
+ui.btnRevoke.addEventListener("click", async () => {
+  if (!revokeArmed) {
+    ui.btnRevoke.textContent = "Click again to confirm";
+    revokeArmed = setTimeout(() => {
+      revokeArmed = undefined;
+      ui.btnRevoke.textContent = "Revoke consent & clear data";
+    }, 4000);
+    return;
   }
+  clearTimeout(revokeArmed);
+  revokeArmed = undefined;
+  ui.btnRevoke.disabled = true;
+  await callPage(() => window.__threatlens?.cleanup());
+  if (currentTabId !== undefined) await setScanBadge(currentTabId, null);
+  await revokeAllSiteAccess().catch(() => undefined);
+  await chrome.storage.local.clear();
+  await clearInvestigations();
+  settings = await getSettings();
+  lastScan = null;
+  investigations = [];
+  ui.results.replaceChildren();
+  ui.linkChecks.replaceChildren();
+  ui.btnRevoke.disabled = false;
+  ui.btnRevoke.textContent = "Revoke consent & clear data";
+  showView("consent");
+});
+
+/* ------------------------------------------------------------------ */
+/* Wiring                                                              */
+/* ------------------------------------------------------------------ */
+
+ui.btnGrant.addEventListener("click", async () => {
+  settings = await grantConsent();
+  await reconcileAutoScan().catch(() => undefined);
+  showView("active");
+  await scanCurrentTab();
+});
+
+ui.btnRescan.addEventListener("click", () => void scanCurrentTab());
+ui.btnSettings.addEventListener("click", () => showView(ui.viewSettings.hidden ? "settings" : settings.consentGranted ? "active" : "consent"));
+ui.btnCloseSettings.addEventListener("click", () => showView(settings.consentGranted ? "active" : "consent"));
+
+chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
+  if (sender.id !== chrome.runtime.id || !settings?.consentGranted) return;
+  const message = raw as RuntimeMessage;
+  if (message.type === "threatlens:rescan-tab") {
+    void scanCurrentTab();
+  } else if (message.type === "threatlens:auto-scan" && sender.tab?.id !== undefined && sender.tab.id === currentTabId && !highlightedId) {
+    renderScan(message.scan);
+  }
+});
+
+chrome.tabs.onActivated.addListener(info => {
+  if (windowId === undefined || info.windowId === windowId) void scanCurrentTab();
+});
+
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (tabId === currentTabId && change.status === "complete") void scanCurrentTab();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.threatlens_settings) {
-    void refreshView(false);
+  if (area === "session" && Object.keys(changes).some(k => k.startsWith(INVESTIGATION_PREFIX))) void refreshInvestigations();
+});
+
+async function init(): Promise<void> {
+  windowId = (await chrome.windows.getCurrent().catch(() => undefined))?.id;
+  settings = await getSettings();
+  investigations = await listInvestigations();
+  renderInvestigations();
+  if (!settings.consentGranted) {
+    showView("consent");
+    return;
   }
-});
+  showView("active");
+  await scanCurrentTab();
+}
 
-chrome.tabs?.onActivated?.addListener(() => {
-  void refreshView();
-});
-
-chrome.tabs?.onUpdated?.addListener((_tabId, changeInfo) => {
-  if (changeInfo.status === "complete") {
-    void refreshView();
-  }
-});
-
-void refreshView();
+void init();

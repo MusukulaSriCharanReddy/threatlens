@@ -1,7 +1,6 @@
 /* ==========================================================================
    ThreatLens Chrome Extension · Modern Link Safety & Threat Copilot
-   Inspired by Linear, Raycast, and Stripe · CRAFTER.md Protocol Compliant
-   Typography: Plus Jakarta Sans / IBM Plex Mono
+   Typography: system font stacks only. No remote resources (MV3 CSP, privacy).
    ========================================================================== */
 
 :root {
@@ -44,8 +43,8 @@
   --text-code: #E2E8F0;
 
   /* Fonts */
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Radii */
   --radius-sm: 6px;
@@ -62,6 +61,21 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 body.modern-extension-theme,
@@ -235,6 +249,7 @@ body.telemetry-theme {
 }
 
 .privacy-checklist {
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -248,7 +263,18 @@ body.telemetry-theme {
 }
 
 .check-icon {
-  font-size: 14px;
+  flex: 0 0 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--color-safe-bg);
+  border: 1px solid var(--color-safe-border);
+  color: var(--color-safe);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-top: 1px;
 }
 
@@ -349,6 +375,8 @@ body.telemetry-theme {
 
 /* Active Site Bar */
 .active-site-bar {
+  gap: 10px;
+  margin-bottom: 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -364,9 +392,42 @@ body.telemetry-theme {
   gap: 8px;
 }
 
-.scanner-icon {
-  font-size: 13px;
-  color: #60A5FA;
+.site-info {
+  min-width: 0;
+}
+
+.site-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.site-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-dot {
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--text-tertiary);
+}
+
+.status-dot.dot-ok { background: var(--color-safe); }
+.status-dot.dot-warn { background: var(--color-warning); }
+.status-dot.dot-danger { background: var(--color-danger); }
+.status-dot.dot-scanning { background: var(--color-intel); }
+.status-dot.dot-error { background: var(--text-tertiary); }
+
+.privacy-note {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: -6px 2px 0;
 }
 
 .badge {
@@ -465,17 +526,10 @@ body.telemetry-theme {
   transition: border-color var(--duration-fast) var(--ease-smooth);
 }
 
-.message-card.concerning {
-  border-left: 3px solid var(--color-danger);
-}
-
-.message-card.inconclusive {
-  border-left: 3px solid var(--color-warning);
-}
-
-.message-card.benign {
-  border-left: 3px solid var(--color-safe);
-}
+.message-card.v-dangerous { border-left: 3px solid var(--color-danger); }
+.message-card.v-suspicious { border-left: 3px solid var(--color-warning); }
+.message-card.v-inconclusive { border-left: 3px solid var(--color-intel); }
+.message-card.v-low { border-left: 3px solid var(--color-safe); }
 
 .msg-header {
   display: flex;
@@ -488,6 +542,55 @@ body.telemetry-theme {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-subject {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.msg-preview {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.signal-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.signal-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.sev-dot {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--text-tertiary);
+  transform: translateY(-1px);
+}
+
+.sev-critical .sev-dot,
+.sev-high .sev-dot { background: var(--color-danger); }
+.sev-medium .sev-dot { background: var(--color-warning); }
+.sev-low .sev-dot { background: #60A5FA; }
+
+.more-links {
+  color: var(--text-tertiary);
 }
 
 .verdict-tag {
@@ -499,22 +602,38 @@ body.telemetry-theme {
   border-radius: var(--radius-sm);
 }
 
-.verdict-tag.concerning-red {
+.verdict-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.verdict-tag.v-dangerous {
   background: var(--color-danger-bg);
   color: var(--color-danger);
   border: 1px solid var(--color-danger-border);
 }
 
-.verdict-tag.inconclusive {
+.verdict-tag.v-suspicious {
   background: var(--color-warning-bg);
   color: var(--color-warning);
   border: 1px solid var(--color-warning-border);
 }
 
-.verdict-tag.benign {
+.verdict-tag.v-inconclusive {
+  background: var(--color-intel-bg);
+  color: #60A5FA;
+  border: 1px solid var(--color-intel-border);
+}
+
+.verdict-tag.v-low {
   background: var(--color-safe-bg);
   color: var(--color-safe);
   border: 1px solid var(--color-safe-border);
+}
+
+.verdict-tag .score {
+  opacity: 0.8;
+  font-weight: 500;
 }
 
 .msg-reasons {
@@ -536,8 +655,86 @@ body.telemetry-theme {
 
 .msg-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
+}
+
+.list-footnote {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: center;
+  padding: 4px 0;
+}
+
+/* Investigation results */
+.link-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.link-checks:empty {
+  display: none;
+}
+
+.card-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+}
+
+.inv-slot:empty {
+  display: none;
+}
+
+.inv-slot .inv-result {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  margin-top: 2px;
+}
+
+.inv-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inv-result .inv-header,
+.inv-result .inv-summary {
+  margin-bottom: 0;
+}
+
+.inv-result .secondary-btn {
+  margin-top: 0;
+}
+
+/* Notices */
+.notice {
+  font-size: 12px;
+  line-height: 1.45;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+
+.notice-ok {
+  color: var(--color-safe);
+  background: var(--color-safe-bg);
+  border-color: var(--color-safe-border);
+}
+
+.notice-error {
+  color: #FCA5A5;
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
 }
 
 .btn-highlight {
@@ -667,6 +864,55 @@ body.telemetry-theme {
   color: var(--text-secondary);
 }
 
+.setting-help {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.field-hint {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.text-input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  width: 100%;
+}
+
+.text-input:focus {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.button-row > button {
+  flex: 1;
+  margin-top: 0;
+}
+
 /* Modern Switch */
 .switch {
   position: relative;
@@ -726,4 +972,8 @@ input:checked + .slider:before {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+#scan-results {
+  margin-top: 12px;
 }
