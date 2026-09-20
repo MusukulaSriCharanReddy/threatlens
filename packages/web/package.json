@@ -1,12 +1,18 @@
 {
   "name": "@threatlens/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ThreatLens web console (static SPA served by @threatlens/server).",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "start": "tsx src/server.ts"
+    "dev": "node build.mjs --watch"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "@threatlens/core": "*"
+  },
+  "devDependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0"
   }
 }
