@@ -93,6 +93,12 @@ describe("message heuristics", () => {
     expect(got).toEqual(expect.arrayContaining(["message.urgency", "message.account_threat", "message.credential_request", "message.coercive_request"]));
   });
 
+  it("treats 'account limited/frozen' wording as an account threat", () => {
+    for (const text of ["Your account has been limited.", "Your account is frozen", "your account will be on hold"]) {
+      expect(analyzeMessage(text).signals.map(s => s.id), text).toContain("message.account_threat");
+    }
+  });
+
   it("flags ClickFix instructions as critical", () => {
     const { signals } = analyzeMessage("To verify you are human press Windows + R, then Ctrl+V and press Enter.");
     expect(signals.find(s => s.id === "message.clickfix")?.severity).toBe("critical");

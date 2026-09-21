@@ -35,7 +35,7 @@ export const MESSAGE_RULES: Rule[] = [
     title: "Threatens your account or legal action",
     detail: "Claims your account will be suspended, locked or closed, or that you face legal or police action.",
     patterns: [
-      /\baccount (has been |will be |is )?(suspended|locked|disabled|terminated|closed|restricted|blocked|deactivated)\b/i,
+      /\baccount (has been |will be |is )?(suspended|locked|disabled|terminated|closed|restricted|limited|frozen|on hold|blocked|deactivated)\b/i,
       /\b(unauthori[sz]ed|suspicious|unusual) (access|activity|login|sign-?in|transaction)\b/i,
       /\b(legal action|arrest warrant|police case|lawsuit|court summons)\b/i,
       /\b(kyc|pan|aadhaar) (update|verification).{0,40}(block|suspend|deactivat)/i
