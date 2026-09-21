@@ -288,7 +288,8 @@ export function createApp({ config, store, manager }: AppDeps): express.Express 
   // --- Web UI -----------------------------------------------------------------
   const webDist = config.webDistDir ? path.resolve(config.webDistDir) : defaultWebDist();
   const indexHtml = path.join(webDist, "index.html");
-  app.use(express.static(webDist, { index: false, maxAge: "1h" }));
+  // Asset names are not content-hashed, so always revalidate (ETag) to avoid stale UIs after upgrades.
+  app.use(express.static(webDist, { index: false, maxAge: 0 }));
   app.get(/^\/(?!api\/).*/, (_req, res) => {
     if (!fs.existsSync(indexHtml)) {
       res.status(503).type("text/plain").send("The ThreatLens web UI hasn't been built. Run `npm run build`, then restart the server.");
