@@ -3,153 +3,108 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title>ThreatLens</title>
   <link rel="stylesheet" href="sidepanel.css">
 </head>
-<body class="modern-extension-theme">
-  <div class="panel-container">
-    <header class="panel-header">
-      <div class="brand">
-        <div class="brand-shield" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-        </div>
-        <div class="brand-info">
-          <div class="brand-title">ThreatLens</div>
-          <div class="brand-sub">Suspicious link &amp; message check</div>
-        </div>
-      </div>
-      <div class="header-actions">
-        <button id="btn-open-settings" class="icon-btn" type="button" title="Settings" aria-label="Settings" hidden>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-          </svg>
-        </button>
-      </div>
-    </header>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-icon="shield" data-size="18"></span>
+      <span class="brand-name">ThreatLens</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-rescan" class="icon-btn" type="button" title="Rescan this tab" aria-label="Rescan this tab" hidden>
+        <span data-icon="refresh-cw"></span>
+      </button>
+      <button id="btn-open-settings" class="icon-btn" type="button" title="Settings" aria-label="Settings" aria-pressed="false" hidden>
+        <span data-icon="settings"></span>
+      </button>
+    </div>
+  </header>
 
+  <main class="content">
     <!-- Link checks started from the right-click menu -->
     <div id="link-checks" class="link-checks"></div>
 
     <!-- One-time consent -->
-    <section id="view-consent" class="view-section" hidden>
-      <div class="card disclosure-card">
-        <div class="disclosure-header">
-          <span class="shield-badge">How ThreatLens handles your data</span>
-          <h2>Check messages before you click</h2>
-          <p class="subtitle">ThreatLens looks at the messages and links on the page you're viewing and flags the ones that look like phishing or scams.</p>
-        </div>
+    <section id="view-consent" class="view consent" hidden aria-labelledby="consent-title">
+      <h1 id="consent-title" class="title">Check messages before you click</h1>
+      <p class="lede">ThreatLens reads the messages and links on the page you're viewing and points out the ones that look like phishing or scams.</p>
 
-        <ol class="privacy-checklist">
-          <li class="check-item">
-            <span class="check-icon" aria-hidden="true">1</span>
-            <div>
-              <strong>Scanning happens on this device</strong>
-              <p>The page is read and checked inside your browser, only when you open this panel or click Rescan. Nothing is uploaded and nothing is stored.</p>
-            </div>
-          </li>
-          <li class="check-item">
-            <span class="check-icon" aria-hidden="true">2</span>
-            <div>
-              <strong>Nothing is sent until you ask</strong>
-              <p>Only when you click <em>Investigate</em> on an item, or choose <em>Check this link with ThreatLens</em> from the right-click menu, does ThreatLens send that link and a short excerpt (at most 1,200 characters) to your own ThreatLens server.</p>
-            </div>
-          </li>
-          <li class="check-item">
-            <span class="check-icon" aria-hidden="true">3</span>
-            <div>
-              <strong>Your server, your rules</strong>
-              <p>Investigations go only to the server URL you set in Settings. Automatic scanning of Gmail or WhatsApp Web is off unless you turn it on.</p>
-            </div>
-          </li>
-        </ol>
+      <ul class="points">
+        <li>
+          <span class="point-icon" data-icon="shield"></span>
+          <p><strong>Checked on this device.</strong> The page is scanned in your browser when you open this panel or rescan, and nothing is stored.</p>
+        </li>
+        <li>
+          <span class="point-icon" data-icon="external-link"></span>
+          <p><strong>Nothing is sent until you ask.</strong> Investigate, or Check this link from the right-click menu, sends that link and a short excerpt (up to 1,200 characters) to your own server.</p>
+        </li>
+        <li>
+          <span class="point-icon" data-icon="settings"></span>
+          <p><strong>You stay in control.</strong> Automatic scanning of Gmail or WhatsApp Web stays off unless you turn it on in Settings.</p>
+        </li>
+      </ul>
 
-        <div class="consent-action">
-          <button id="btn-grant-consent" class="primary-btn" type="button">I understand, start scanning</button>
-          <p class="footnote">You can revoke this and clear all data at any time in Settings.</p>
-        </div>
-      </div>
+      <button id="btn-grant-consent" class="btn btn-primary btn-block" type="button">Start checking this page</button>
+      <p class="note">You can revoke this and clear all data at any time in Settings.</p>
     </section>
 
     <!-- Current page -->
-    <section id="view-active" class="view-section" hidden>
-      <div class="active-site-bar">
-        <div class="site-info">
-          <span id="site-status-dot" class="status-dot" aria-hidden="true"></span>
-          <div class="site-text">
-            <span id="site-title" class="site-title">Current tab</span>
-            <span id="site-meta" class="badge">Not scanned yet</span>
-          </div>
-        </div>
-        <button id="btn-rescan" class="refresh-btn" type="button" title="Scan the current tab again">Rescan</button>
-      </div>
-      <p class="privacy-note">Scanned on this device. Nothing leaves your browser until you click Investigate.</p>
-
-      <div id="scan-results" class="messages-list" aria-live="polite"></div>
+    <section id="view-active" class="view" hidden aria-label="Scan results">
+      <p id="page-summary" class="summary" aria-live="polite">Not scanned yet</p>
+      <div id="scan-results" class="results"></div>
+      <p class="note">Checked on this device. Nothing leaves your browser until you click Investigate.</p>
     </section>
 
     <!-- Settings -->
-    <section id="view-settings" class="view-section" hidden>
-      <div class="card settings-card">
-        <div class="card-header">
-          <h2>Settings</h2>
-          <button id="btn-close-settings" class="close-text-btn" type="button">Back</button>
+    <section id="view-settings" class="view settings" hidden aria-labelledby="settings-title">
+      <div class="settings-head">
+        <h1 id="settings-title" class="title">Settings</h1>
+        <button id="btn-close-settings" class="btn-text" type="button">Done</button>
+      </div>
+
+      <form id="server-form" class="group" novalidate>
+        <h2 class="group-title">Your ThreatLens server</h2>
+        <label class="field">
+          <span class="label">Server URL</span>
+          <input id="input-server-url" class="input mono" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8787" required>
+        </label>
+        <label class="field">
+          <span class="label">API token <span class="label-hint">optional</span></span>
+          <input id="input-api-token" class="input mono" type="password" autocomplete="off" spellcheck="false" placeholder="Only if your server requires one">
+        </label>
+        <div class="actions">
+          <button id="btn-save-server" class="btn btn-primary" type="submit">Save</button>
+          <button id="btn-test-server" class="btn btn-secondary" type="button">Test connection</button>
         </div>
+        <p id="server-status" class="notice" role="status" hidden></p>
+      </form>
 
-        <form id="server-form" class="setting-group" novalidate>
-          <h3>ThreatLens server</h3>
-          <label class="field">
-            <span class="field-label">Server URL</span>
-            <input id="input-server-url" class="text-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8787" required>
-          </label>
-          <label class="field">
-            <span class="field-label">API token <span class="field-hint">(optional)</span></span>
-            <input id="input-api-token" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="Only if your server requires one">
-          </label>
-          <div class="button-row">
-            <button id="btn-save-server" class="primary-btn" type="submit">Save</button>
-            <button id="btn-test-server" class="secondary-btn" type="button">Test connection</button>
-          </div>
-          <p id="server-status" class="notice" hidden></p>
-        </form>
+      <div class="group">
+        <h2 class="group-title">Automatic scanning</h2>
+        <p class="help">Rescan as new messages appear. Turning a site on asks Chrome for access to it.</p>
+        <label class="toggle-row">
+          <span class="toggle-text"><span class="toggle-name">Gmail</span><span class="toggle-host mono">mail.google.com</span></span>
+          <input type="checkbox" class="switch" id="toggle-gmail-web">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text"><span class="toggle-name">WhatsApp Web</span><span class="toggle-host mono">web.whatsapp.com</span></span>
+          <input type="checkbox" class="switch" id="toggle-whatsapp-web">
+        </label>
+        <p id="sites-status" class="notice" role="status" hidden></p>
+      </div>
 
-        <div class="setting-group">
-          <h3>Automatic scanning</h3>
-          <p class="setting-help">Rescan automatically as new messages appear. Turning one on asks Chrome for access to that site.</p>
-          <div class="setting-row">
-            <div>
-              <strong>Gmail</strong>
-              <p>mail.google.com</p>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggle-gmail-web" aria-label="Automatic scanning on Gmail">
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <strong>WhatsApp Web</strong>
-              <p>web.whatsapp.com</p>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggle-whatsapp-web" aria-label="Automatic scanning on WhatsApp Web">
-              <span class="slider"></span>
-            </label>
-          </div>
-          <p id="sites-status" class="notice" hidden></p>
-        </div>
-
-        <div class="setting-group danger-zone">
-          <h3>Privacy</h3>
-          <p class="setting-help">Stops all scanning, removes site access, deletes your settings and token, and forgets recent investigations.</p>
-          <button id="btn-revoke-consent" class="danger-btn" type="button">Revoke consent &amp; clear data</button>
+      <div class="group">
+        <h2 class="group-title">Privacy</h2>
+        <p class="help">Stops all scanning, removes site access, deletes your settings and token, and forgets recent investigations.</p>
+        <div class="actions">
+          <button id="btn-revoke-consent" class="btn btn-danger" type="button">Revoke consent and clear data</button>
         </div>
       </div>
     </section>
-  </div>
+  </main>
 
   <script type="module" src="dist/sidepanel.js"></script>
 </body>
