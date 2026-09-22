@@ -60,7 +60,15 @@ export function getToken(): string | null {
   return readToken();
 }
 
+const tokenListeners = new Set<() => void>();
+
+/** Notified whenever the stored token is saved or cleared (e.g. after a 401). */
+export function onTokenChange(fn: () => void): void {
+  tokenListeners.add(fn);
+}
+
 export function setToken(token: string | null): void {
+  queueMicrotask(() => tokenListeners.forEach(fn => fn()));
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
     else localStorage.removeItem(TOKEN_KEY);

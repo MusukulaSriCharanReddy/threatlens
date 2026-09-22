@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <title>ThreatLens</title>
   <link rel="icon" href="data:,">
@@ -13,48 +13,32 @@
 </head>
 <body>
   <a class="skip-link" href="#view">Skip to content</a>
-  <header class="navbar">
-    <div class="nav-container">
-      <a class="nav-brand" href="#/" aria-label="ThreatLens home">
-        <span class="brand-shield" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <circle cx="12" cy="11" r="3"/>
-          </svg>
-        </span>
-        <span class="brand-title">ThreatLens</span>
-      </a>
-
-      <nav class="nav-links" aria-label="Main">
-        <a href="#/" data-nav="analyze">Analyze</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="wordmark" href="#/"><span class="wordmark-icon" id="brand-icon" aria-hidden="true"></span>ThreatLens</a>
+      <nav class="nav" aria-label="Main">
+        <a href="#/" data-nav="analyze">Check</a>
         <a href="#/history" data-nav="history">History</a>
       </nav>
-
-      <div class="nav-status" aria-label="Server status">
-        <span class="chip" id="conn-status" data-state="unknown"><span class="chip-dot" aria-hidden="true"></span><span class="chip-text">Connecting</span></span>
-        <span class="chip" id="vt-status" data-state="unknown"><span class="chip-dot" aria-hidden="true"></span><span class="chip-text">VirusTotal</span></span>
-        <span class="chip" id="ai-status" data-state="unknown"><span class="chip-dot" aria-hidden="true"></span><span class="chip-text">AI</span></span>
-        <button type="button" class="btn-icon" id="token-button" hidden>Token</button>
-      </div>
     </div>
   </header>
 
-  <div class="offline-banner" id="offline-banner" role="alert" hidden>
-    <div class="offline-inner">
-      <span>Can't reach the ThreatLens server. Check that it is running, then retry.</span>
-      <button type="button" class="btn btn-secondary btn-sm" id="retry-connection">Retry</button>
+  <div class="notice" id="notice" role="alert" hidden>
+    <div class="wrap notice-inner">
+      <span id="notice-text"></span>
+      <button type="button" class="btn btn-small" id="notice-action"></button>
     </div>
   </div>
 
-  <main id="view" class="container" tabindex="-1"></main>
+  <main id="view" class="wrap" tabindex="-1"></main>
 
-  <footer class="footer">
-    <div class="container footer-inner">
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
       <span id="server-version"></span>
-      <span>Links are fetched by the server and displayed defanged. Nothing in a report is clickable except VirusTotal permalinks.</span>
+      <button type="button" class="btn-text" id="token-button" hidden>Change access token</button>
     </div>
   </footer>
 
-  <noscript><p class="container">ThreatLens needs JavaScript enabled to run the console.</p></noscript>
+  <noscript><p class="wrap">ThreatLens needs JavaScript to run.</p></noscript>
 </body>
 </html>

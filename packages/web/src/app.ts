@@ -1,6 +1,7 @@
-import { configureAuth, getInfo, getToken, onConnectivity, setToken, type Connectivity } from "./api.js";
+import { configureAuth, getInfo, getToken, onConnectivity, onTokenChange, setToken, type Connectivity } from "./api.js";
 import { tokenDialog } from "./components.js";
 import { clear, h } from "./dom.js";
+import { icon } from "./icons.js";
 import { parseRoute, type Route } from "./router.js";
 import { getServerInfo, setServerInfo, type Cleanup } from "./state.js";
 import { renderAnalyze } from "./views/analyze.js";
@@ -10,52 +11,55 @@ import { renderReport } from "./views/report.js";
 const INFO_RETRY_MS = 10_000;
 
 const view = document.getElementById("view") as HTMLElement;
-const connChip = document.getElementById("conn-status") as HTMLElement;
-const vtChip = document.getElementById("vt-status") as HTMLElement;
-const aiChip = document.getElementById("ai-status") as HTMLElement;
+const notice = document.getElementById("notice") as HTMLElement;
+const noticeText = document.getElementById("notice-text") as HTMLElement;
+const noticeAction = document.getElementById("notice-action") as HTMLButtonElement;
 const tokenButton = document.getElementById("token-button") as HTMLButtonElement;
-const offlineBanner = document.getElementById("offline-banner") as HTMLElement;
 const versionEl = document.getElementById("server-version") as HTMLElement;
 
+document.getElementById("brand-icon")?.append(icon("shield", 18));
+
 /* ------------------------------------------------------------------ */
-/* Header status                                                      */
+/* Problem banner (only shown when something needs attention)         */
 /* ------------------------------------------------------------------ */
 
-function setChip(chip: HTMLElement, state: "on" | "off" | "unknown" | "error", text: string, title: string): void {
-  chip.dataset.state = state;
-  const label = chip.querySelector(".chip-text");
-  if (label) label.textContent = text;
-  chip.title = title;
-}
+let connectivity: Connectivity | "checking" = "checking";
+let noticeHandler: (() => void) | null = null;
 
-function renderConnectivity(state: Connectivity | "checking"): void {
-  if (state === "checking") setChip(connChip, "unknown", "Connecting", "Contacting the ThreatLens server");
-  else if (state === "online") setChip(connChip, "on", "Connected", "The ThreatLens server is reachable");
-  else setChip(connChip, "error", "Offline", "The ThreatLens server is not reachable");
-  offlineBanner.hidden = state !== "offline";
-}
-
-function renderIntegrations(): void {
+function renderNotice(): void {
   const info = getServerInfo();
-  if (!info) {
-    setChip(vtChip, "unknown", "VirusTotal", "Integration status unknown");
-    setChip(aiChip, "unknown", "AI", "Integration status unknown");
-    return;
+  if (connectivity === "offline") {
+    noticeText.textContent = "Can't reach the ThreatLens server. Check that it's running, then retry.";
+    noticeAction.textContent = "Retry";
+    noticeHandler = retryConnection;
+    notice.hidden = false;
+  } else if (info?.authRequired && !getToken()) {
+    noticeText.textContent = "This server needs an access token before you can run checks.";
+    noticeAction.textContent = "Enter token";
+    noticeHandler = () => void askToken();
+    notice.hidden = false;
+  } else {
+    notice.hidden = true;
+    noticeHandler = null;
   }
-  setChip(
-    vtChip,
-    info.integrations.virustotal ? "on" : "off",
-    info.integrations.virustotal ? "VirusTotal on" : "VirusTotal off",
-    info.integrations.virustotal ? "VirusTotal reputation lookups are enabled" : "VirusTotal is not configured (set VIRUSTOTAL_API_KEY on the server)"
-  );
-  setChip(
-    aiChip,
-    info.integrations.ai ? "on" : "off",
-    info.integrations.ai ? "AI on" : "AI off",
-    info.integrations.ai ? `AI summaries enabled${info.integrations.aiModel ? ` (${info.integrations.aiModel})` : ""}` : "AI summaries are not configured (set GEMINI_API_KEY on the server)"
-  );
-  tokenButton.hidden = !info.authRequired;
-  versionEl.textContent = `ThreatLens server ${info.version}`;
+  tokenButton.hidden = !(info?.authRequired && getToken());
+  versionEl.textContent = info ? `ThreatLens ${info.version}` : "";
+}
+
+noticeAction.addEventListener("click", () => noticeHandler?.());
+
+async function askToken(): Promise<void> {
+  const token = await tokenDialog(getToken() ? "change" : "required");
+  if (token) {
+    setToken(token);
+    render();
+  }
+}
+
+function retryConnection(): void {
+  void loadInfo().then(() => {
+    if (getServerInfo()) render();
+  });
 }
 
 let infoRetry: ReturnType<typeof setTimeout> | undefined;
@@ -70,7 +74,7 @@ async function loadInfo(): Promise<void> {
   } catch {
     infoRetry = setTimeout(() => void loadInfo(), INFO_RETRY_MS);
   }
-  renderIntegrations();
+  renderNotice();
 }
 
 /* ------------------------------------------------------------------ */
@@ -99,7 +103,7 @@ function render(): void {
 
   switch (route.name) {
     case "analyze":
-      document.title = "Analyze · ThreatLens";
+      document.title = "Check a link · ThreatLens";
       cleanup = renderAnalyze(view, route.prefillUrl);
       break;
     case "report":
@@ -117,7 +121,7 @@ function render(): void {
           "div",
           { class: "page" },
           h("h1", { class: "page-title" }, "Page not found"),
-          h("p", { class: "muted" }, "That address doesn't match anything in the console. ", h("a", { href: "#/" }, "Start a new analysis"), ".")
+          h("p", { class: "muted" }, "That address doesn't match anything here. ", h("a", { href: "#/" }, "Check a link"), " instead.")
         )
       );
       break;
@@ -130,27 +134,19 @@ function render(): void {
 /* ------------------------------------------------------------------ */
 
 async function boot(): Promise<void> {
-  renderConnectivity("checking");
-  renderIntegrations();
-  onConnectivity(renderConnectivity);
+  onConnectivity(state => {
+    if (state === connectivity) return;
+    connectivity = state;
+    renderNotice();
+  });
+  onTokenChange(renderNotice);
 
   // Auth must be known before the first view issues API calls, otherwise a
   // locked server would answer with 401s before we know to prompt.
   configureAuth(false, tokenDialog);
   await loadInfo();
 
-  tokenButton.addEventListener("click", async () => {
-    const token = await tokenDialog(getToken() ? "change" : "required");
-    if (token) {
-      setToken(token);
-      render();
-    }
-  });
-  document.getElementById("retry-connection")?.addEventListener("click", () => {
-    void loadInfo().then(() => {
-      if (getServerInfo()) render();
-    });
-  });
+  tokenButton.addEventListener("click", () => void askToken());
 
   // The skip link must not change the hash, which drives routing.
   document.querySelector(".skip-link")?.addEventListener("click", e => {

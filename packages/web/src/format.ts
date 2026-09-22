@@ -82,22 +82,22 @@ export const STATE_LABEL: Record<StageState, string> = {
   not_applicable: "Not applicable"
 };
 
-/** Maps a stage state to a stoplight tone used for CSS classes. */
+export type Tone = "danger" | "warn" | "safe" | "neutral" | "brand";
+
+/** Maps a stage state to a tone used for CSS classes. */
 export const STATE_TONE: Record<StageState, Tone> = {
   pending: "neutral",
-  running: "intel",
+  running: "brand",
   complete: "safe",
-  partial: "warning",
+  partial: "warn",
   skipped: "neutral",
   failed: "danger",
   not_applicable: "neutral"
 };
 
-export type Tone = "danger" | "warning" | "safe" | "intel" | "neutral" | "ai";
-
 export const VERDICT_TONE: Record<Verdict, Tone> = {
   dangerous: "danger",
-  suspicious: "warning",
+  suspicious: "warn",
   low_risk: "safe",
   inconclusive: "neutral"
 };
@@ -105,10 +105,17 @@ export const VERDICT_TONE: Record<Verdict, Tone> = {
 export const SEVERITY_TONE: Record<Severity, Tone> = {
   critical: "danger",
   high: "danger",
-  medium: "warning",
-  low: "intel",
+  medium: "warn",
+  low: "neutral",
   info: "neutral"
 };
+
+/** True when a history target reads as a URL or domain (shown in mono) rather than message prose. */
+export function looksLikeUrl(value: string): boolean {
+  const v = value.trim();
+  if (!v || /\s/.test(v)) return false;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^[^/@]+(\[\.\]|\.)[a-z]{2,63}([/:?#]|$)/i.test(v);
+}
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   critical: "Critical",
