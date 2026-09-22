@@ -212,8 +212,12 @@ function combineMessageSignals(signals: Signal[], category: "message" | "page"):
       id: `${category}.coercive_request`,
       category,
       severity: "high",
-      title: "Pressure combined with a request for credentials or money",
-      detail: "Urgency or threats paired with a request to sign in or pay is the core pattern of phishing and payment fraud.",
+      title: category === "message"
+        ? "Pressure combined with a request for credentials or money"
+        : "Page pressures you to sign in or pay",
+      detail: category === "message"
+        ? "Urgency or threats paired with a request to sign in or pay is the core pattern of phishing and payment fraud."
+        : "The page itself uses urgency or threats to push you into signing in or paying, the same script phishing messages use.",
       evidence: []
     });
   }
