@@ -31,71 +31,85 @@ export function vtUrlId(url: string): string {
   return Buffer.from(url).toString("base64url").replace(/=+$/, "");
 }
 
+export interface VirusTotalLookup {
+  url: string;
+  hostname: string;
+  apiKey: string | null;
+  fetchImpl?: FetchLike;
+  timeoutMs?: number;
+}
+
+const STATUS_ERRORS: Record<number, [Reputation["status"], string]> = {
+  429: ["rate_limited", "VirusTotal quota exceeded. Try again later."],
+  401: ["error", "VirusTotal rejected the API key."],
+  403: ["error", "VirusTotal rejected the API key."]
+};
+
+function detectionsOf(results: VtAttributes["last_analysis_results"]): Reputation["detections"] {
+  const rank = (category: string) => (category === "malicious" ? 0 : 1);
+  return Object.entries(results ?? {})
+    .filter(([, r]) => r.category === "malicious" || r.category === "suspicious")
+    .map(([engine, r]) => ({ engine: r.engine_name ?? engine, category: r.category!, result: r.result ?? r.category! }))
+    .sort((a, b) => rank(a.category) - rank(b.category) || a.engine.localeCompare(b.engine));
+}
+
+function permalinkFor(scope: "url" | "domain", url: string, hostname: string): string {
+  return scope === "url"
+    ? `https://www.virustotal.com/gui/url/${vtUrlId(url)}`
+    : `https://www.virustotal.com/gui/domain/${encodeURIComponent(hostname)}`;
+}
+
+function toReputation(attr: VtAttributes, scope: "url" | "domain", q: VirusTotalLookup): Reputation {
+  const s = attr.last_analysis_stats ?? {};
+  return {
+    provider: "virustotal",
+    status: "ok",
+    scope,
+    stats: { malicious: s.malicious ?? 0, suspicious: s.suspicious ?? 0, harmless: s.harmless ?? 0, undetected: s.undetected ?? 0 },
+    detections: detectionsOf(attr.last_analysis_results),
+    categories: [...new Set(Object.values(attr.categories ?? {}))].slice(0, 8),
+    reputation: typeof attr.reputation === "number" ? attr.reputation : null,
+    lastAnalysisDate: attr.last_analysis_date ? new Date(attr.last_analysis_date * 1000).toISOString() : null,
+    permalink: permalinkFor(scope, q.url, q.hostname),
+    error: null
+  };
+}
+
+/** Fetches the URL report, falling back to the domain report when VirusTotal hasn't seen the URL. */
+async function fetchReport(q: VirusTotalLookup & { apiKey: string }): Promise<{ res: Response; scope: "url" | "domain" }> {
+  const get = (path: string) =>
+    (q.fetchImpl ?? fetch)(`${API}${path}`, {
+      headers: { "x-apikey": q.apiKey, accept: "application/json" },
+      signal: AbortSignal.timeout(q.timeoutMs ?? 10_000)
+    });
+  const res = await get(`/urls/${vtUrlId(q.url)}`);
+  if (res.status !== 404) return { res, scope: "url" };
+  return { res: await get(`/domains/${encodeURIComponent(q.hostname)}`), scope: "domain" };
+}
+
 /**
  * Looks up existing VirusTotal reports for a URL, falling back to its domain.
  * Lookup only: the URL is never submitted for scanning, so private links
  * (password resets, invoices) are not published to VirusTotal's corpus.
  */
-export async function lookupVirusTotal(
-  url: string,
-  hostname: string,
-  apiKey: string | null,
-  fetchImpl: FetchLike = fetch,
-  timeoutMs = 10_000
-): Promise<Reputation> {
-  if (!apiKey) return empty("not_configured");
-
-  const get = async (path: string) =>
-    fetchImpl(`${API}${path}`, {
-      headers: { "x-apikey": apiKey, accept: "application/json" },
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-
+export async function lookupVirusTotal(q: VirusTotalLookup): Promise<Reputation> {
+  if (!q.apiKey) return empty("not_configured");
   try {
-    let scope: "url" | "domain" = "url";
-    let res = await get(`/urls/${vtUrlId(url)}`);
-    if (res.status === 404) {
-      scope = "domain";
-      res = await get(`/domains/${encodeURIComponent(hostname)}`);
-    }
+    const { res, scope } = await fetchReport({ ...q, apiKey: q.apiKey });
     if (res.status === 404) return empty("not_found");
-    if (res.status === 429) return empty("rate_limited", "VirusTotal quota exceeded. Try again later.");
-    if (res.status === 401 || res.status === 403) return empty("error", "VirusTotal rejected the API key.");
+    const known = STATUS_ERRORS[res.status];
+    if (known) return empty(...known);
     if (!res.ok) return empty("error", `VirusTotal returned HTTP ${res.status}.`);
-
-    const json = (await res.json()) as { data?: { attributes?: VtAttributes } };
-    const attr = json.data?.attributes;
-    if (!attr) return empty("error", "Unexpected VirusTotal response.");
-
-    const s = attr.last_analysis_stats ?? {};
-    const detections = Object.entries(attr.last_analysis_results ?? {})
-      .filter(([, r]) => r.category === "malicious" || r.category === "suspicious")
-      .map(([engine, r]) => ({ engine: r.engine_name ?? engine, category: r.category!, result: r.result ?? r.category! }))
-      .sort((a, b) => (a.category === b.category ? a.engine.localeCompare(b.engine) : a.category === "malicious" ? -1 : 1));
-
-    return {
-      provider: "virustotal",
-      status: "ok",
-      scope,
-      stats: {
-        malicious: s.malicious ?? 0,
-        suspicious: s.suspicious ?? 0,
-        harmless: s.harmless ?? 0,
-        undetected: s.undetected ?? 0
-      },
-      detections,
-      categories: [...new Set(Object.values(attr.categories ?? {}))].slice(0, 8),
-      reputation: typeof attr.reputation === "number" ? attr.reputation : null,
-      lastAnalysisDate: attr.last_analysis_date ? new Date(attr.last_analysis_date * 1000).toISOString() : null,
-      permalink: scope === "url"
-        ? `https://www.virustotal.com/gui/url/${vtUrlId(url)}`
-        : `https://www.virustotal.com/gui/domain/${encodeURIComponent(hostname)}`,
-      error: null
-    };
+    const attr = ((await res.json()) as { data?: { attributes?: VtAttributes } }).data?.attributes;
+    return attr ? toReputation(attr, scope, q) : empty("error", "Unexpected VirusTotal response.");
   } catch (err) {
-    const msg = err instanceof Error && err.name === "TimeoutError" ? "VirusTotal timed out." : "Could not reach VirusTotal.";
-    return empty("error", msg);
+    return empty("error", err instanceof Error && err.name === "TimeoutError" ? "VirusTotal timed out." : "Could not reach VirusTotal.");
   }
+}
+
+function maliciousSeverity(malicious: number): Signal["severity"] {
+  if (malicious >= 5) return "critical";
+  return malicious >= 2 ? "high" : "medium";
 }
 
 export function reputationSignals(rep: Reputation): Signal[] {
@@ -105,7 +119,7 @@ export function reputationSignals(rep: Reputation): Signal[] {
   const evidence = rep.detections.slice(0, 6).map(d => `${d.engine}: ${d.result}`);
 
   if (malicious >= 1) {
-    const severity: Signal["severity"] = malicious >= 5 ? "critical" : malicious >= 2 ? "high" : "medium";
+    const severity = maliciousSeverity(malicious);
     return [{
       id: "reputation.virustotal_malicious", category: "reputation", severity,
       title: `${malicious} security vendor${malicious === 1 ? "" : "s"} flag ${where} as malicious`,

@@ -51,19 +51,29 @@ function ipv6Bytes(address: string): number[] | null {
   });
 }
 
+const isZero = (b: number[], from: number, to: number) => b.slice(from, to).every(x => x === 0);
+const hasPrefix = (b: number[], prefix: number[]) => prefix.every((x, i) => b[i] === x);
+
+/** IPv6 ranges that carry an IPv4 address, and the byte offset where it starts. */
+const EMBEDDED_V4_RANGES: Array<{ matches: (b: number[]) => boolean; offset: number }> = [
+  // IPv4-mapped ::ffff:0:0/96
+  { matches: b => isZero(b, 0, 10) && b[10] === 0xff && b[11] === 0xff, offset: 12 },
+  // IPv4-compatible ::/96, excluding :: and ::1 which are handled as IPv6
+  { matches: b => isZero(b, 0, 12) && !(isZero(b, 12, 15) && b[15] <= 1), offset: 12 },
+  // NAT64 64:ff9b::/96
+  { matches: b => hasPrefix(b, [0x00, 0x64, 0xff, 0x9b]) && isZero(b, 4, 12), offset: 12 },
+  // 6to4 2002::/16
+  { matches: b => hasPrefix(b, [0x20, 0x02]), offset: 2 }
+];
+
 /**
  * IPv4 address embedded in an IPv6 address that the network will translate:
  * IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96), NAT64 (64:ff9b::/96) and 6to4 (2002::/16).
  */
 function embeddedIPv4(address: string): string | null {
   const b = ipv6Bytes(address);
-  if (!b) return null;
-  const zeros = (from: number, to: number) => b.slice(from, to).every(x => x === 0);
-  if (zeros(0, 10) && b[10] === 0xff && b[11] === 0xff) return b.slice(12).join(".");
-  if (zeros(0, 12) && !(b[12] === 0 && b[13] === 0 && b[14] === 0 && b[15] <= 1)) return b.slice(12).join(".");
-  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)) return b.slice(12).join(".");
-  if (b[0] === 0x20 && b[1] === 0x02) return b.slice(2, 6).join(".");
-  return null;
+  const range = b && EMBEDDED_V4_RANGES.find(r => r.matches(b));
+  return b && range ? b.slice(range.offset, range.offset + 4).join(".") : null;
 }
 
 /** True when the address is publicly routable (not loopback, private, link-local, ...). */
@@ -166,6 +176,99 @@ interface SingleResponse {
   remoteAddress: string | null;
 }
 
+function assertTargetAllowed(url: URL, opts: SafeFetchOptions): void {
+  // IP-literal hosts skip DNS, so the lookup guard never sees them.
+  const literal = url.hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(literal) && !opts.allowPrivateNetworks && !isPublicAddress(literal)) {
+    throw new FetchError("blocked_address", `${url.hostname} is a private or reserved address; refusing to connect.`);
+  }
+}
+
+function requestOptions(url: URL, opts: SafeFetchOptions, timeout: number, insecureTls: boolean): https.RequestOptions {
+  const tls = url.protocol === "https:"
+    ? { rejectUnauthorized: !insecureTls, servername: net.isIP(url.hostname) ? undefined : url.hostname }
+    : {};
+  return {
+    method: "GET",
+    headers: {
+      "User-Agent": opts.userAgent,
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Accept-Encoding": "gzip, deflate, br",
+      ...opts.extraHeaders
+    },
+    lookup: guardedLookup(opts.allowPrivateNetworks),
+    agent: false,
+    timeout,
+    ...tls
+  };
+}
+
+function toFetchError(err: NodeJS.ErrnoException): FetchError {
+  if (err instanceof FetchError) return err;
+  if (err.code && TLS_ERROR_CODES.has(err.code)) return new FetchError("tls_failed", err.code);
+  return new FetchError("connection_failed", err.code ? `${err.code}: ${err.message}` : err.message);
+}
+
+function isRedirect(res: http.IncomingMessage): boolean {
+  const status = res.statusCode ?? 0;
+  return status >= 300 && status < 400 && Boolean(res.headers.location);
+}
+
+interface BodyLimits {
+  maxBytes: number;
+  deadline: number;
+}
+
+/** Reads (and decompresses) a response body up to the size and time limits. */
+function collectBody(req: http.ClientRequest, res: http.IncomingMessage, limits: BodyLimits): Promise<SingleResponse> {
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let truncated = false;
+    let settled = false;
+
+    const finish = (cut = false) => {
+      if (settled) return;
+      settled = true;
+      truncated ||= cut;
+      clearTimeout(timer);
+      resolve({
+        status: res.statusCode ?? 0,
+        headers: res.headers,
+        body: Buffer.concat(chunks),
+        truncated,
+        remoteAddress: res.socket?.remoteAddress ?? null
+      });
+    };
+    const cutOff = () => {
+      req.destroy();
+      finish(true);
+    };
+    const timer = setTimeout(cutOff, Math.max(0, limits.deadline - Date.now()));
+
+    // Redirect bodies are irrelevant; don't read them.
+    if (isRedirect(res)) {
+      res.resume();
+      finish();
+      return;
+    }
+
+    const stream = decompress(res);
+    stream.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      const room = limits.maxBytes - size;
+      chunks.push(chunk.length >= room ? chunk.subarray(0, room) : chunk);
+      size += Math.min(chunk.length, room);
+      if (chunk.length >= room) cutOff();
+    });
+    stream.on("end", () => finish());
+    // A decompression error or abort after partial data still leaves something to analyse.
+    stream.on("error", () => finish(true));
+    res.on("aborted", () => finish(true));
+  });
+}
+
 function requestOnce(url: URL, opts: SafeFetchOptions, deadline: number, insecureTls: boolean): Promise<SingleResponse> {
   return new Promise((resolve, reject) => {
     const remaining = deadline - Date.now();
@@ -173,102 +276,54 @@ function requestOnce(url: URL, opts: SafeFetchOptions, deadline: number, insecur
       reject(new FetchError("timeout", "Timed out."));
       return;
     }
-
-    if (net.isIP(url.hostname.replace(/^\[|\]$/g, "")) && !opts.allowPrivateNetworks && !isPublicAddress(url.hostname.replace(/^\[|\]$/g, ""))) {
-      reject(new FetchError("blocked_address", `${url.hostname} is a private or reserved address; refusing to connect.`));
+    try {
+      assertTargetAllowed(url, opts);
+    } catch (err) {
+      reject(err);
       return;
     }
 
-    const isHttps = url.protocol === "https:";
-    const requestOptions: https.RequestOptions = {
-      method: "GET",
-      headers: {
-        "User-Agent": opts.userAgent,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate, br",
-        ...opts.extraHeaders
-      },
-      lookup: guardedLookup(opts.allowPrivateNetworks),
-      agent: false,
-      timeout: remaining,
-      ...(isHttps ? { rejectUnauthorized: !insecureTls, servername: net.isIP(url.hostname) ? undefined : url.hostname } : {})
-    };
-
-    let connectTimer: NodeJS.Timeout | undefined;
-    const req = (isHttps ? https : http).request(url, requestOptions, res => {
+    const req = (url.protocol === "https:" ? https : http).request(url, requestOptions(url, opts, remaining, insecureTls));
+    const connectTimer = setTimeout(() => req.destroy(new FetchError("timeout", "Timed out connecting to the server.")), remaining);
+    req.on("response", res => {
       clearTimeout(connectTimer);
-      const stream = decompress(res);
-      const chunks: Buffer[] = [];
-      let size = 0;
-      let truncated = false;
-      let settled = false;
-
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({
-          status: res.statusCode ?? 0,
-          headers: res.headers,
-          body: Buffer.concat(chunks),
-          truncated,
-          remoteAddress: res.socket?.remoteAddress ?? null
-        });
-      };
-
-      const timer = setTimeout(() => {
-        truncated = true;
-        req.destroy();
-        finish();
-      }, Math.max(0, deadline - Date.now()));
-
-      // Redirect bodies are irrelevant; don't read them.
-      if ((res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400 && res.headers.location) {
-        res.resume();
-        finish();
-        return;
-      }
-
-      stream.on("data", (chunk: Buffer) => {
-        if (settled) return;
-        const room = opts.maxBytes - size;
-        if (chunk.length >= room) {
-          chunks.push(chunk.subarray(0, room));
-          size += room;
-          truncated = true;
-          req.destroy();
-          finish();
-          return;
-        }
-        chunks.push(chunk);
-        size += chunk.length;
-      });
-      stream.on("end", finish);
-      stream.on("error", () => {
-        // A decompression error after partial data still leaves us something to analyse.
-        truncated = true;
-        finish();
-      });
-      res.on("aborted", () => {
-        truncated = true;
-        finish();
-      });
+      void collectBody(req, res, { maxBytes: opts.maxBytes, deadline }).then(resolve);
     });
-
-    connectTimer = setTimeout(() => req.destroy(new FetchError("timeout", "Timed out connecting to the server.")), remaining);
     req.on("close", () => clearTimeout(connectTimer));
     req.on("timeout", () => req.destroy(new FetchError("timeout", "Timed out waiting for the server.")));
-    req.on("error", (err: NodeJS.ErrnoException) => {
-      if (err instanceof FetchError) reject(err);
-      else if (err.code && TLS_ERROR_CODES.has(err.code)) reject(new FetchError("tls_failed", err.code));
-      else reject(new FetchError("connection_failed", err.code ? `${err.code}: ${err.message}` : err.message));
-    });
+    req.on("error", (err: NodeJS.ErrnoException) => reject(toFetchError(err)));
     req.end();
   });
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Requests once; on an invalid certificate, retries without verification and reports why. */
+async function requestWithTlsFallback(url: URL, opts: SafeFetchOptions, deadline: number): Promise<{ res: SingleResponse; tlsError: string | null }> {
+  try {
+    return { res: await requestOnce(url, opts, deadline, false), tlsError: null };
+  } catch (err) {
+    if (!(err instanceof FetchError) || err.code !== "tls_failed") throw err;
+    return { res: await requestOnce(url, opts, deadline, true), tlsError: err.message };
+  }
+}
+
+/** Validates the next hop: http(s) only, credentials stripped, fragment dropped. */
+function nextHop(location: string, base: URL): URL {
+  let next: URL;
+  try {
+    next = new URL(location, base);
+  } catch {
+    throw new FetchError("bad_redirect", "Redirected to an invalid URL.");
+  }
+  if (next.protocol !== "http:" && next.protocol !== "https:") {
+    throw new FetchError("bad_redirect", `Redirected to unsupported scheme ${next.protocol}`);
+  }
+  next.username = "";
+  next.password = "";
+  next.hash = "";
+  return next;
+}
 
 /**
  * GETs a URL as a browser-like client with SSRF protection:
@@ -285,59 +340,34 @@ export async function safeFetch(input: URL, opts: SafeFetchOptions): Promise<Saf
   const started = Date.now();
   const deadline = started + opts.timeoutMs;
   const redirects: RedirectHop[] = [];
-  let current = new URL(input.href);
+  let current = nextHop(input.href, input);
   let tlsError: string | null = null;
 
-  for (let hop = 0; ; hop++) {
-    if (current.protocol !== "http:" && current.protocol !== "https:") {
-      throw new FetchError("bad_redirect", `Redirected to unsupported scheme ${current.protocol}`);
-    }
-    if (current.username || current.password) {
-      current.username = "";
-      current.password = "";
-    }
-
-    let res: SingleResponse;
-    try {
-      res = await requestOnce(current, opts, deadline, false);
-    } catch (err) {
-      if (err instanceof FetchError && err.code === "tls_failed") {
-        tlsError = err.message;
-        res = await requestOnce(current, opts, deadline, true);
-      } else {
-        throw err;
-      }
-    }
-
+  for (;;) {
+    const attempt = await requestWithTlsFallback(current, opts, deadline);
+    const res = attempt.res;
+    tlsError ??= attempt.tlsError;
     const location = res.headers.location;
-    if (REDIRECT_STATUSES.has(res.status) && location) {
-      redirects.push({ url: current.href, status: res.status });
-      if (hop >= opts.maxRedirects) {
-        throw new FetchError("too_many_redirects", `More than ${opts.maxRedirects} redirects.`);
-      }
-      try {
-        current = new URL(location, current);
-      } catch {
-        throw new FetchError("bad_redirect", "Redirected to an invalid URL.");
-      }
-      current.hash = "";
-      continue;
+    if (!REDIRECT_STATUSES.has(res.status) || !location) {
+      return {
+        status: res.status,
+        finalUrl: current.href,
+        redirects,
+        headers: res.headers,
+        contentType: res.headers["content-type"] ? String(res.headers["content-type"]) : null,
+        body: res.body,
+        bytes: res.body.length,
+        truncated: res.truncated,
+        remoteAddress: res.remoteAddress,
+        tlsError,
+        durationMs: Date.now() - started
+      };
     }
-
-    const contentType = res.headers["content-type"] ? String(res.headers["content-type"]) : null;
-    return {
-      status: res.status,
-      finalUrl: current.href,
-      redirects,
-      headers: res.headers,
-      contentType,
-      body: res.body,
-      bytes: res.body.length,
-      truncated: res.truncated,
-      remoteAddress: res.remoteAddress,
-      tlsError,
-      durationMs: Date.now() - started
-    };
+    redirects.push({ url: current.href, status: res.status });
+    if (redirects.length > opts.maxRedirects) {
+      throw new FetchError("too_many_redirects", `More than ${opts.maxRedirects} redirects.`);
+    }
+    current = nextHop(location, current);
   }
 }
 

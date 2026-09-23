@@ -37,7 +37,7 @@ function str(env: NodeJS.ProcessEnv, key: string): string | null {
   return v ? v : null;
 }
 
-function int(env: NodeJS.ProcessEnv, key: string, fallback: number, min: number, max: number): number {
+function int(env: NodeJS.ProcessEnv, key: string, fallback: number, [min, max]: [number, number]): number {
   const raw = str(env, key);
   if (raw === null) return fallback;
   const n = Number.parseInt(raw, 10);
@@ -63,7 +63,7 @@ function list(env: NodeJS.ProcessEnv, key: string): string[] {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const port = int(env, "PORT", 8787, 1, 65535);
+  const port = int(env, "PORT", 8787, [1, 65535]);
   const apiToken = str(env, "API_TOKEN");
   if (apiToken && apiToken.length < 16) {
     throw new Error("API_TOKEN must be at least 16 characters. Generate one with: openssl rand -hex 32");
@@ -79,9 +79,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: bool(env, "TRUST_PROXY", false),
     dataDir: path.resolve(str(env, "DATA_DIR") ?? "data"),
     webDistDir: str(env, "WEB_DIST_DIR"),
-    retentionDays: int(env, "RETENTION_DAYS", 90, 1, 3650),
-    maxConcurrentAnalyses: int(env, "MAX_CONCURRENT_ANALYSES", 3, 1, 32),
-    rateLimitPerMinute: int(env, "RATE_LIMIT_PER_MINUTE", 30, 1, 10_000),
+    retentionDays: int(env, "RETENTION_DAYS", 90, [1, 3650]),
+    maxConcurrentAnalyses: int(env, "MAX_CONCURRENT_ANALYSES", 3, [1, 32]),
+    rateLimitPerMinute: int(env, "RATE_LIMIT_PER_MINUTE", 30, [1, 10_000]),
     logRequests: bool(env, "LOG_REQUESTS", true),
     virustotalApiKey: str(env, "VIRUSTOTAL_API_KEY"),
     gemini: {
@@ -89,9 +89,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       model: str(env, "GEMINI_MODEL") ?? "gemini-2.5-flash"
     },
     fetch: {
-      timeoutMs: int(env, "FETCH_TIMEOUT_MS", 12_000, 1_000, 120_000),
-      maxBytes: int(env, "FETCH_MAX_BYTES", 3_000_000, 10_000, 50_000_000),
-      maxRedirects: int(env, "FETCH_MAX_REDIRECTS", 8, 0, 20),
+      timeoutMs: int(env, "FETCH_TIMEOUT_MS", 12_000, [1_000, 120_000]),
+      maxBytes: int(env, "FETCH_MAX_BYTES", 3_000_000, [10_000, 50_000_000]),
+      maxRedirects: int(env, "FETCH_MAX_REDIRECTS", 8, [0, 20]),
       allowPrivateNetworks: bool(env, "FETCH_ALLOW_PRIVATE_NETWORKS", false)
     }
   };

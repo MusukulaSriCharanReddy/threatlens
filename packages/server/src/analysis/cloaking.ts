@@ -19,6 +19,83 @@ function normTitle(t: string | null): string {
   return (t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+const hasPassword = (p: ProfileObservation) => p.forms.some(f => f.hasPassword);
+const domainOf = (p: ProfileObservation) => (p.finalUrl ? registrableDomainOf(new URL(p.finalUrl).hostname) : null);
+const describe = (p: ProfileObservation) => `HTTP ${p.status} "${p.title ?? "(no title)"}"`;
+
+interface Profiles {
+  ok: ProfileObservation[];
+  crawler: ProfileObservation | undefined;
+  browsers: ProfileObservation[];
+  browserWithForm: ProfileObservation | undefined;
+}
+
+/** 1. Credential form only shown to real-browser profiles. */
+function formHiddenFromScanners({ crawler, browserWithForm }: Profiles): Signal | null {
+  if (!crawler || !browserWithForm || hasPassword(crawler)) return null;
+  return {
+    id: "cloaking.form_hidden_from_scanners", category: "cloaking", severity: "high",
+    title: "Login form hidden from security scanners",
+    detail: `The ${browserWithForm.profile} profile was shown a password form, but the security crawler was not. Hiding the payload from scanners is a hallmark of phishing kits.`,
+    evidence: [`crawler: ${describe(crawler)}`, `${browserWithForm.profile}: ${describe(browserWithForm)}`]
+  };
+}
+
+/** 2. Different final destinations by profile. */
+function destinationDivergence({ ok, browserWithForm }: Profiles): Signal | null {
+  const domains = new Map(ok.map(p => [p.profile, domainOf(p)]));
+  if (new Set([...domains.values()].filter(Boolean)).size < 2) return null;
+  return {
+    id: "cloaking.destination_divergence", category: "cloaking", severity: browserWithForm ? "high" : "medium",
+    title: "Different visitors are sent to different sites",
+    detail: "The same link redirected to different domains depending on the browser. Traffic-distribution systems use this to send targets to scams and scanners to safe pages.",
+    evidence: [...domains.entries()].map(([profile, d]) => `${profile}: ${d ?? "?"}`)
+  };
+}
+
+/** 3. Crawler blocked while browsers get content. */
+function scannerBlocked({ crawler, browsers, browserWithForm }: Profiles): Signal | null {
+  if (!crawler || crawler.status! < 400 || !browsers.some(b => b.status! < 400)) return null;
+  return {
+    id: "cloaking.scanner_blocked", category: "cloaking", severity: browserWithForm ? "medium" : "low",
+    title: "Security scanners are turned away",
+    detail: `The crawler received HTTP ${crawler.status} while browsers received a normal page. Some legitimate sites block bots, but phishing pages do this to avoid detection.`,
+    evidence: browsers.map(b => `${b.profile}: HTTP ${b.status}`)
+  };
+}
+
+const DEVICE_COPY = {
+  form: {
+    severity: "high",
+    title: "Login form shown only on one device type",
+    detail: "Only one of the desktop/mobile profiles saw a password form. Phishing campaigns aimed at phones often hide the form from desktop visitors."
+  },
+  content: {
+    severity: "info",
+    title: "Desktop and mobile get different pages",
+    detail: "The desktop and mobile versions differ. This is often normal (responsive or mobile sites) and is shown for context."
+  }
+} as const;
+
+function differentDocuments(a: ProfileObservation, b: ProfileObservation): boolean {
+  return a.bodySha256 !== b.bodySha256 && normTitle(a.title) !== normTitle(b.title);
+}
+
+/** 4. Desktop vs mobile served entirely different documents. */
+function deviceDivergence({ ok }: Profiles, alreadyReportedForm: boolean): Signal | null {
+  const desktop = ok.find(p => p.profile === "desktop");
+  const mobile = ok.find(p => p.profile === "mobile");
+  if (!desktop || !mobile || !differentDocuments(desktop, mobile)) return null;
+  const formDiff = hasPassword(desktop) !== hasPassword(mobile);
+  // Don't double-count a form difference already reported against the crawler.
+  if (formDiff && alreadyReportedForm) return null;
+  const copy = formDiff ? DEVICE_COPY.form : DEVICE_COPY.content;
+  return {
+    id: "cloaking.device_divergence", category: "cloaking", ...copy,
+    evidence: [`desktop: "${desktop.title ?? "(no title)"}"`, `mobile: "${mobile.title ?? "(no title)"}"`]
+  };
+}
+
 /**
  * Compares what the crawler and the browser profiles were served. Phishing
  * kits commonly show scanners a 404 or a harmless page and real visitors the
@@ -29,65 +106,9 @@ function normTitle(t: string | null): string {
 export function compareProfiles(profiles: ProfileObservation[]): Signal[] {
   const ok = profiles.filter(p => p.ok && p.status !== null);
   if (ok.length < 2) return [];
-  const signals: Signal[] = [];
-  const crawler = ok.find(p => p.profile === "crawler");
   const browsers = ok.filter(p => p.profile !== "crawler");
-
-  const hasPassword = (p: ProfileObservation) => p.forms.some(f => f.hasPassword);
-  const domainOf = (p: ProfileObservation) => (p.finalUrl ? registrableDomainOf(new URL(p.finalUrl).hostname) : null);
-
-  // 1. Credential form only shown to real-browser profiles.
-  const browserWithForm = browsers.find(hasPassword);
-  if (crawler && browserWithForm && !hasPassword(crawler)) {
-    signals.push({
-      id: "cloaking.form_hidden_from_scanners", category: "cloaking", severity: "high",
-      title: "Login form hidden from security scanners",
-      detail: `The ${browserWithForm.profile} profile was shown a password form, but the security crawler was not. Hiding the payload from scanners is a hallmark of phishing kits.`,
-      evidence: [
-        `crawler: HTTP ${crawler.status} "${crawler.title ?? "(no title)"}"`,
-        `${browserWithForm.profile}: HTTP ${browserWithForm.status} "${browserWithForm.title ?? "(no title)"}"`
-      ]
-    });
-  }
-
-  // 2. Different final destinations by profile.
-  const domains = new Map(ok.map(p => [p.profile, domainOf(p)]));
-  const distinct = new Set([...domains.values()].filter(Boolean));
-  if (distinct.size > 1) {
-    signals.push({
-      id: "cloaking.destination_divergence", category: "cloaking", severity: browserWithForm ? "high" : "medium",
-      title: "Different visitors are sent to different sites",
-      detail: "The same link redirected to different domains depending on the browser. Traffic-distribution systems use this to send targets to scams and scanners to safe pages.",
-      evidence: [...domains.entries()].map(([profile, d]) => `${profile}: ${d ?? "?"}`)
-    });
-  }
-
-  // 3. Crawler blocked while browsers get content.
-  if (crawler && crawler.status! >= 400 && browsers.some(b => b.status! < 400)) {
-    signals.push({
-      id: "cloaking.scanner_blocked", category: "cloaking", severity: browserWithForm ? "medium" : "low",
-      title: "Security scanners are turned away",
-      detail: `The crawler received HTTP ${crawler.status} while browsers received a normal page. Some legitimate sites block bots, but phishing pages do this to avoid detection.`,
-      evidence: browsers.map(b => `${b.profile}: HTTP ${b.status}`)
-    });
-  }
-
-  // 4. Desktop vs mobile served entirely different documents (informational).
-  const desktop = ok.find(p => p.profile === "desktop");
-  const mobile = ok.find(p => p.profile === "mobile");
-  if (desktop && mobile && desktop.bodySha256 !== mobile.bodySha256 && normTitle(desktop.title) !== normTitle(mobile.title)) {
-    const formDiff = hasPassword(desktop) !== hasPassword(mobile);
-    // Don't double-count a form difference already reported against the crawler.
-    if (formDiff && signals.some(s => s.id === "cloaking.form_hidden_from_scanners")) return signals;
-    signals.push({
-      id: "cloaking.device_divergence", category: "cloaking", severity: formDiff ? "high" : "info",
-      title: formDiff ? "Login form shown only on one device type" : "Desktop and mobile get different pages",
-      detail: formDiff
-        ? "Only one of the desktop/mobile profiles saw a password form. Phishing campaigns aimed at phones often hide the form from desktop visitors."
-        : "The desktop and mobile versions differ. This is often normal (responsive or mobile sites) and is shown for context.",
-      evidence: [`desktop: "${desktop.title ?? "(no title)"}"`, `mobile: "${mobile.title ?? "(no title)"}"`]
-    });
-  }
-
-  return signals;
+  const ctx: Profiles = { ok, crawler: ok.find(p => p.profile === "crawler"), browsers, browserWithForm: browsers.find(hasPassword) };
+  const hidden = formHiddenFromScanners(ctx);
+  return [hidden, destinationDivergence(ctx), scannerBlocked(ctx), deviceDivergence(ctx, Boolean(hidden))]
+    .filter((s): s is Signal => s !== null);
 }
