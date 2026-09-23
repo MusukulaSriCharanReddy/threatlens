@@ -92,135 +92,156 @@ export function isFreeHostingHost(hostname: string): string | undefined {
   return FREE_HOSTING_SUFFIXES.find(sfx => host === sfx || host.endsWith(`.${sfx}`));
 }
 
+interface UrlContext {
+  url: URL;
+  facts: UrlFacts;
+  host: string;
+  rd: string | null;
+}
+
+type UrlCheck = (ctx: UrlContext) => Signal | Signal[] | null;
+
+const checkIpHost: UrlCheck = ({ facts, host }) =>
+  facts.isIp
+    ? signal({
+        id: "url.ip_host", category: "url", severity: "high",
+        title: "Raw IP address instead of a domain",
+        detail: "Legitimate services almost never send people to a bare IP address. This is common for throwaway phishing and malware hosts.",
+        evidence: [host]
+      })
+    : null;
+
+const checkUserinfo: UrlCheck = ({ url }) => {
+  const authority = url.href.split("/")[2] ?? "";
+  if (!url.username && !url.password && !authority.includes("@")) return null;
+  return signal({
+    id: "url.userinfo", category: "url", severity: "high",
+    title: "URL hides its real host behind an @",
+    detail: "Everything before the @ is ignored by the browser. Attackers use this to make a link look like it goes to a trusted site.",
+    evidence: [authority]
+  });
+};
+
+const checkPunycode: UrlCheck = ({ host }) =>
+  host.split(".").some(label => label.startsWith("xn--"))
+    ? signal({
+        id: "url.punycode", category: "url", severity: "medium",
+        title: "Internationalised (punycode) domain",
+        detail: "The domain uses non-ASCII characters, which can be used to imitate familiar names with look-alike letters.",
+        evidence: [host]
+      })
+    : null;
+
+const checkNoTls: UrlCheck = ({ facts }) =>
+  facts.scheme === "http" && !facts.isIp
+    ? signal({
+        id: "url.no_tls", category: "url", severity: "info",
+        title: "Link is not HTTPS",
+        detail: "Traffic to this address is unencrypted unless the site upgrades the connection."
+      })
+    : null;
+
+const checkAbusedTld: UrlCheck = ({ facts, host }) => {
+  const tld = facts.publicSuffix?.split(".").pop() ?? "";
+  if (!tld || !ABUSED_TLDS.has(tld)) return null;
+  return signal({
+    id: "url.abused_tld", category: "url", severity: "low",
+    title: `.${tld} domain`,
+    detail: `The .${tld} TLD is disproportionately used for abuse. Not malicious on its own.`,
+    evidence: [host]
+  });
+};
+
+const checkShortener: UrlCheck = ({ rd, host }) =>
+  rd && URL_SHORTENERS.has(rd)
+    ? signal({
+        id: "url.shortener", category: "url", severity: "low",
+        title: "URL shortener",
+        detail: "The real destination is hidden behind a shortening service. ThreatLens follows the redirect to see where it goes.",
+        evidence: [host]
+      })
+    : null;
+
+const checkFreeHosting: UrlCheck = ({ host }) => {
+  const freeHost = isFreeHostingHost(host);
+  if (!freeHost) return null;
+  return signal({
+    id: "url.free_hosting", category: "url", severity: "low",
+    title: "Hosted on a free hosting platform",
+    detail: `Pages on ${freeHost} can be published by anyone in minutes. Common for short-lived phishing pages.`,
+    evidence: [host]
+  });
+};
+
+const checkDeepSubdomain: UrlCheck = ({ facts, host }) =>
+  !facts.isIp && host.split(".").length >= 5
+    ? signal({
+        id: "url.deep_subdomain", category: "url", severity: "low",
+        title: "Unusually deep subdomain",
+        detail: "Long chains of subdomains are used to push the real domain out of view on mobile screens.",
+        evidence: [host]
+      })
+    : null;
+
+const checkPort: UrlCheck = ({ url }) =>
+  url.port && !["80", "443"].includes(url.port)
+    ? signal({
+        id: "url.nonstandard_port", category: "url", severity: "low",
+        title: `Non-standard port ${url.port}`,
+        detail: "Public websites rarely use custom ports. Often seen on ad-hoc or compromised servers."
+      })
+    : null;
+
+/** Brand name in a host the brand doesn't own (paypal.com.secure-login.xyz) or a typosquat of it (paypa1.com). */
+const checkBrandMisuse: UrlCheck = ({ facts, host, rd }) => {
+  if (facts.isIp || isKnownBrandDomain(rd)) return null;
+  const brands = brandsInHostname(host).filter(b => !isBrandDomain(b, rd));
+  const out = brands.slice(0, 2).map(brand => signal({
+    id: "brand.name_in_foreign_host", category: "brand", severity: "high",
+    title: `"${brand.name}" in a domain it doesn't own`,
+    detail: `The hostname mentions ${brand.name}, but the registered domain is ${rd ?? host}, not one of ${brand.name}'s (${brand.domains.slice(0, 3).join(", ")}).`,
+    evidence: [host]
+  }));
+  const look = lookalikeBrand(host, rd, facts.publicSuffix);
+  if (look && !brands.includes(look.brand)) {
+    out.push(signal({
+      id: "brand.lookalike_domain", category: "brand", severity: "high",
+      title: `Look-alike of ${look.brand.name}`,
+      detail: `"${look.token}" is one or two characters away from ${look.brand.name}'s name. This is called typosquatting.`,
+      evidence: [host]
+    }));
+  }
+  return out;
+};
+
+const checkLureWords: UrlCheck = ({ facts, host, rd }) =>
+  !facts.isIp && LURE_HOST_WORDS.test(host) && !isKnownBrandDomain(rd)
+    ? signal({
+        id: "url.lure_words", category: "url", severity: "low",
+        title: "Account/security words in the hostname",
+        detail: "Words like login, verify, secure or account in a domain name are a common phishing tactic.",
+        evidence: [host]
+      })
+    : null;
+
+const checkLength: UrlCheck = ({ url }) =>
+  url.href.length > 300
+    ? signal({
+        id: "url.very_long", category: "url", severity: "info",
+        title: "Very long URL",
+        detail: "Long URLs can hide tracking tokens or obscure the real destination."
+      })
+    : null;
+
+const URL_CHECKS: UrlCheck[] = [
+  checkIpHost, checkUserinfo, checkPunycode, checkNoTls, checkAbusedTld, checkShortener,
+  checkFreeHosting, checkDeepSubdomain, checkPort, checkBrandMisuse, checkLureWords, checkLength
+];
+
 /**
  * Static checks on the URL string. No network access.
  */
 export function analyzeUrl(url: URL, facts: UrlFacts = urlFacts(url.href, url)): Signal[] {
-  const signals: Signal[] = [];
-  const host = facts.hostname.toLowerCase();
-  const rd = facts.registrableDomain;
-
-  if (facts.isIp) {
-    signals.push(signal({
-      id: "url.ip_host", category: "url", severity: "high",
-      title: "Raw IP address instead of a domain",
-      detail: "Legitimate services almost never send people to a bare IP address. This is common for throwaway phishing and malware hosts.",
-      evidence: [host]
-    }));
-  }
-
-  if (url.username || url.password || /@/.test(url.href.split("/")[2] ?? "")) {
-    signals.push(signal({
-      id: "url.userinfo", category: "url", severity: "high",
-      title: "URL hides its real host behind an @",
-      detail: "Everything before the @ is ignored by the browser. Attackers use this to make a link look like it goes to a trusted site.",
-      evidence: [url.href.split("/")[2] ?? ""]
-    }));
-  }
-
-  if (host.split(".").some(label => label.startsWith("xn--"))) {
-    signals.push(signal({
-      id: "url.punycode", category: "url", severity: "medium",
-      title: "Internationalised (punycode) domain",
-      detail: "The domain uses non-ASCII characters, which can be used to imitate familiar names with look-alike letters.",
-      evidence: [host]
-    }));
-  }
-
-  if (facts.scheme === "http" && !facts.isIp) {
-    signals.push(signal({
-      id: "url.no_tls", category: "url", severity: "info",
-      title: "Link is not HTTPS",
-      detail: "Traffic to this address is unencrypted unless the site upgrades the connection."
-    }));
-  }
-
-  const tld = facts.publicSuffix?.split(".").pop() ?? "";
-  if (tld && ABUSED_TLDS.has(tld)) {
-    signals.push(signal({
-      id: "url.abused_tld", category: "url", severity: "low",
-      title: `.${tld} domain`,
-      detail: `The .${tld} TLD is disproportionately used for abuse. Not malicious on its own.`,
-      evidence: [host]
-    }));
-  }
-
-  if (rd && URL_SHORTENERS.has(rd)) {
-    signals.push(signal({
-      id: "url.shortener", category: "url", severity: "low",
-      title: "URL shortener",
-      detail: "The real destination is hidden behind a shortening service. ThreatLens follows the redirect to see where it goes.",
-      evidence: [host]
-    }));
-  }
-
-  const freeHost = isFreeHostingHost(host);
-  if (freeHost) {
-    signals.push(signal({
-      id: "url.free_hosting", category: "url", severity: "low",
-      title: "Hosted on a free hosting platform",
-      detail: `Pages on ${freeHost} can be published by anyone in minutes. Common for short-lived phishing pages.`,
-      evidence: [host]
-    }));
-  }
-
-  const labels = host.split(".");
-  if (!facts.isIp && labels.length >= 5) {
-    signals.push(signal({
-      id: "url.deep_subdomain", category: "url", severity: "low",
-      title: "Unusually deep subdomain",
-      detail: "Long chains of subdomains are used to push the real domain out of view on mobile screens.",
-      evidence: [host]
-    }));
-  }
-
-  if (url.port && !["80", "443"].includes(url.port)) {
-    signals.push(signal({
-      id: "url.nonstandard_port", category: "url", severity: "low",
-      title: `Non-standard port ${url.port}`,
-      detail: "Public websites rarely use custom ports. Often seen on ad-hoc or compromised servers."
-    }));
-  }
-
-  // Brand name in a host the brand doesn't own (paypal.com.secure-login.xyz, apple-id-verify.com)
-  if (!facts.isIp && !isKnownBrandDomain(rd)) {
-    const brands = brandsInHostname(host).filter(b => !isBrandDomain(b, rd));
-    for (const brand of brands.slice(0, 2)) {
-      signals.push(signal({
-        id: "brand.name_in_foreign_host", category: "brand", severity: "high",
-        title: `"${brand.name}" in a domain it doesn't own`,
-        detail: `The hostname mentions ${brand.name}, but the registered domain is ${rd ?? host}, not one of ${brand.name}'s (${brand.domains.slice(0, 3).join(", ")}).`,
-        evidence: [host]
-      }));
-    }
-
-    const look = lookalikeBrand(host, rd, facts.publicSuffix);
-    if (look && !brands.includes(look.brand)) {
-      signals.push(signal({
-        id: "brand.lookalike_domain", category: "brand", severity: "high",
-        title: `Look-alike of ${look.brand.name}`,
-        detail: `"${look.token}" is one or two characters away from ${look.brand.name}'s name. This is called typosquatting.`,
-        evidence: [host]
-      }));
-    }
-  }
-
-  if (!facts.isIp && LURE_HOST_WORDS.test(host) && !isKnownBrandDomain(rd)) {
-    signals.push(signal({
-      id: "url.lure_words", category: "url", severity: "low",
-      title: "Account/security words in the hostname",
-      detail: "Words like login, verify, secure or account in a domain name are a common phishing tactic.",
-      evidence: [host]
-    }));
-  }
-
-  if (url.href.length > 300) {
-    signals.push(signal({
-      id: "url.very_long", category: "url", severity: "info",
-      title: "Very long URL",
-      detail: "Long URLs can hide tracking tokens or obscure the real destination."
-    }));
-  }
-
-  return signals;
+  const ctx: UrlContext = { url, facts, host: facts.hostname.toLowerCase(), rd: facts.registrableDomain };
+  return URL_CHECKS.flatMap(check => check(ctx) ?? []);
 }

@@ -55,28 +55,29 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   inconclusive: "Inconclusive"
 };
 
-export function recommendationsFor(verdict: Verdict, signals: Signal[]): string[] {
-  const ids = new Set(signals.map(s => s.id));
-  const recs: string[] = [];
-  const any = (...needles: string[]) => [...ids].some(id => needles.some(n => id.includes(n)));
+/** Advice shown when any signal id contains one of the needles. Order is display order. */
+const TARGETED_ADVICE: Array<{ needles: string[]; text: string }> = [
+  { needles: ["credential", "brand.", "form"], text: "Don't enter passwords, one-time codes or card details on this page." },
+  { needles: ["clickfix"], text: "Never paste commands from a website into the Run dialog, PowerShell or a terminal." },
+  { needles: ["otp_sharing"], text: "Never share one-time codes. Anyone asking for one is trying to take over your account." },
+  { needles: ["remote_access"], text: "Don't install remote-access software at the request of someone who contacted you." },
+  { needles: ["payment_request", "crypto"], text: "Don't send money, gift cards or crypto. Verify the request through a channel you already trust." },
+  { needles: ["download", "binary"], text: "Don't open or run files downloaded from this site." },
+  { needles: ["brand."], text: "Go to the brand's site by typing its address yourself, not by following this link." }
+];
 
-  if (verdict === "dangerous" || verdict === "suspicious") {
-    if (any("credential", "brand.", "form")) recs.push("Don't enter passwords, one-time codes or card details on this page.");
-    if (any("clickfix")) recs.push("Never paste commands from a website into the Run dialog, PowerShell or a terminal.");
-    if (any("otp_sharing")) recs.push("Never share one-time codes. Anyone asking for one is trying to take over your account.");
-    if (any("remote_access")) recs.push("Don't install remote-access software at the request of someone who contacted you.");
-    if (any("payment_request", "crypto")) recs.push("Don't send money, gift cards or crypto. Verify the request through a channel you already trust.");
-    if (any("download", "binary")) recs.push("Don't open or run files downloaded from this site.");
-    if (any("brand.")) recs.push("Go to the brand's site by typing its address yourself, not by following this link.");
-    recs.push(
-      verdict === "dangerous"
-        ? "If you already entered information, change that password now and enable two-factor authentication."
-        : "If you're unsure, contact the sender through a known phone number or website rather than replying."
-    );
-  } else if (verdict === "inconclusive") {
-    recs.push("ThreatLens couldn't gather enough evidence. Treat the link with caution and verify the sender independently.");
-  } else {
-    recs.push("Nothing concerning was found. Stay alert for unexpected requests for credentials or payment.");
-  }
-  return [...new Set(recs)];
+const CLOSING_ADVICE: Record<Verdict, string> = {
+  dangerous: "If you already entered information, change that password now and enable two-factor authentication.",
+  suspicious: "If you're unsure, contact the sender through a known phone number or website rather than replying.",
+  inconclusive: "ThreatLens couldn't gather enough evidence. Treat the link with caution and verify the sender independently.",
+  low_risk: "Nothing concerning was found. Stay alert for unexpected requests for credentials or payment."
+};
+
+export function recommendationsFor(verdict: Verdict, signals: Signal[]): string[] {
+  if (verdict === "inconclusive" || verdict === "low_risk") return [CLOSING_ADVICE[verdict]];
+  const ids = signals.map(s => s.id);
+  const targeted = TARGETED_ADVICE
+    .filter(a => ids.some(id => a.needles.some(n => id.includes(n))))
+    .map(a => a.text);
+  return [...new Set([...targeted, CLOSING_ADVICE[verdict]])];
 }

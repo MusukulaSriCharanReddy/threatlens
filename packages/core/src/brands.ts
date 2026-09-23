@@ -73,6 +73,10 @@ function normalizeLookalike(label: string): string {
   return out;
 }
 
+function isTransposition(a: string, b: string, i: number, j: number): boolean {
+  return i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1];
+}
+
 /** Damerau-Levenshtein (optimal string alignment) distance, capped for speed. */
 export function editDistance(a: string, b: string, max = 3): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -82,9 +86,7 @@ export function editDistance(a: string, b: string, max = 3): number {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-      }
+      if (isTransposition(a, b, i, j)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
     }
   }
   return d[a.length][b.length];
@@ -118,6 +120,27 @@ export function brandsInHostname(hostname: string): Brand[] {
   );
 }
 
+/** Keywords distinctive enough for fuzzy (typosquat) matching. */
+function fuzzyKeywords(brand: Brand): string[] {
+  return brand.keywords.filter(kw => kw.length >= 5 && !brand.wordKeywords?.includes(kw));
+}
+
+/** True when `token` is one or two edits away from `kw` (after homoglyph normalisation) without containing it. */
+function imitates(token: string, kw: string): boolean {
+  if (token.includes(kw)) return false; // exact names are handled by brandsInHostname
+  const normalized = normalizeLookalike(token);
+  const kwNorm = normalizeLookalike(kw);
+  const threshold = kw.length >= 8 ? 2 : 1;
+  return normalized === kwNorm || editDistance(normalized, kwNorm, threshold) <= threshold;
+}
+
+function hostTokens(hostname: string, publicSuffix: string | null): string[] {
+  const host = hostname.toLowerCase();
+  const suffix = publicSuffix ? `.${publicSuffix}` : "";
+  const withoutSuffix = suffix && host.endsWith(suffix) ? host.slice(0, -suffix.length) : host;
+  return withoutSuffix.split(/[.\-_]+/).filter(t => t.length >= 4);
+}
+
 /**
  * Brand imitated by a hostname token (edit distance 1–2 after homoglyph
  * normalisation), e.g. `paypa1.com`, `micros0ft-support.web.app`.
@@ -129,24 +152,9 @@ export function lookalikeBrand(
   publicSuffix: string | null
 ): { brand: Brand; token: string } | undefined {
   if (isKnownBrandDomain(registrableDomain)) return undefined;
-  const host = hostname.toLowerCase();
-  const suffix = publicSuffix ? `.${publicSuffix}` : "";
-  const withoutSuffix = suffix && host.endsWith(suffix) ? host.slice(0, -suffix.length) : host;
-  const tokens = withoutSuffix.split(/[.\-_]+/).filter(t => t.length >= 4);
-
-  for (const token of tokens) {
-    const normalized = normalizeLookalike(token);
-    for (const brand of BRANDS) {
-      for (const kw of brand.keywords) {
-        if (kw.length < 5 || brand.wordKeywords?.includes(kw)) continue; // too ambiguous for fuzzy matching
-        if (token === kw || token.includes(kw)) continue; // exact names are handled by brandsInHostname
-        const kwNorm = normalizeLookalike(kw);
-        const threshold = kw.length >= 8 ? 2 : 1;
-        if (normalized === kwNorm || editDistance(normalized, kwNorm, threshold) <= threshold) {
-          return { brand, token };
-        }
-      }
-    }
+  for (const token of hostTokens(hostname, publicSuffix)) {
+    const brand = BRANDS.find(b => fuzzyKeywords(b).some(kw => imitates(token, kw)));
+    if (brand) return { brand, token };
   }
   return undefined;
 }
