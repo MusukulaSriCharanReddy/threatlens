@@ -12,68 +12,87 @@ function patternValue(v: string): string {
   return v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
+type StixObject = Record<string, unknown>;
+
+interface StixContext {
+  report: Report;
+  created: string;
+  modified: string;
+  identityId: string;
+}
+
+const IDENTITY: StixObject = {
+  type: "identity", spec_version: "2.1", id: stixId("identity", "threatlens"),
+  created: "2026-01-01T00:00:00.000Z", modified: "2026-01-01T00:00:00.000Z",
+  name: "ThreatLens", identity_class: "system"
+};
+
+function isFlagged(report: Report): boolean {
+  return report.verdict === "dangerous" || report.verdict === "suspicious";
+}
+
+function indicator(ctx: StixContext, kind: "url" | "domain", name: string, pattern: string): StixObject {
+  return {
+    type: "indicator", spec_version: "2.1", id: stixId("indicator", `${ctx.report.id}:${kind}`),
+    created: ctx.created, modified: ctx.modified, created_by_ref: ctx.identityId,
+    name,
+    indicator_types: [ctx.report.verdict === "dangerous" ? "malicious-activity" : "anomalous-activity"],
+    pattern, pattern_type: "stix", valid_from: ctx.created, confidence: ctx.report.score ?? 0
+  };
+}
+
+/** URL and domain indicators, only for suspicious or dangerous verdicts. */
+function indicators(ctx: StixContext): StixObject[] {
+  const url = ctx.report.url;
+  if (!isFlagged(ctx.report) || !url) return [];
+  const out = [indicator(ctx, "url", `URL: ${url.normalized}`, `[url:value = '${patternValue(url.normalized)}']`)];
+  if (url.registrableDomain && !url.isIp) {
+    out.push(indicator(ctx, "domain", `Domain: ${url.hostname}`, `[domain-name:value = '${patternValue(url.hostname)}']`));
+  }
+  return out;
+}
+
+function note(ctx: StixContext, reportId: string): StixObject {
+  const r = ctx.report;
+  const findings = r.signals.map(s =>
+    `[${s.severity}] ${s.title}: ${s.detail}${s.evidence.length ? ` (evidence: ${s.evidence.join(" | ")})` : ""}`
+  );
+  return {
+    type: "note", spec_version: "2.1", id: stixId("note", r.id),
+    created: ctx.created, modified: ctx.modified, created_by_ref: ctx.identityId,
+    abstract: `${r.verdict ? VERDICT_LABEL[r.verdict] : "Pending"} (score ${r.score ?? "n/a"})`,
+    content: [r.summary ?? "", "", ...findings, ...(r.note ? ["", `Analyst note: ${r.note}`] : [])].join("\n"),
+    object_refs: [reportId]
+  };
+}
+
+function reportObject(ctx: StixContext, reportId: string, refs: string[]): StixObject {
+  const r = ctx.report;
+  return {
+    type: "report", spec_version: "2.1", id: reportId,
+    created: ctx.created, modified: ctx.modified, created_by_ref: ctx.identityId,
+    name: `ThreatLens analysis ${r.id}`,
+    description: r.summary ?? "",
+    report_types: [isFlagged(r) ? "threat-report" : "observed-data"],
+    published: ctx.modified,
+    object_refs: [...refs, ctx.identityId],
+    labels: [r.verdict ?? "pending", ...(r.label ? [r.label] : [])]
+  };
+}
+
 /**
  * STIX 2.1 bundle for a report: a Report SDO, plus Indicators for the URL and
  * domain when the verdict is suspicious or dangerous, and a Note carrying the findings.
  */
 export function toStixBundle(report: Report): object {
-  const created = report.createdAt;
-  const modified = report.completedAt ?? report.createdAt;
-  const identity = {
-    type: "identity", spec_version: "2.1", id: stixId("identity", "threatlens"),
-    created: "2026-01-01T00:00:00.000Z", modified: "2026-01-01T00:00:00.000Z",
-    name: "ThreatLens", identity_class: "system"
+  const ctx: StixContext = {
+    report,
+    created: report.createdAt,
+    modified: report.completedAt ?? report.createdAt,
+    identityId: IDENTITY.id as string
   };
-
-  const objects: Array<Record<string, unknown>> = [identity];
-  const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
-  const indicatorType = report.verdict === "dangerous" ? "malicious-activity" : "anomalous-activity";
-  const confidence = report.score ?? 0;
-
-  if (flagged && report.url) {
-    objects.push({
-      type: "indicator", spec_version: "2.1", id: stixId("indicator", `${report.id}:url`),
-      created, modified, created_by_ref: identity.id,
-      name: `URL: ${report.url.normalized}`,
-      indicator_types: [indicatorType],
-      pattern: `[url:value = '${patternValue(report.url.normalized)}']`,
-      pattern_type: "stix", valid_from: created, confidence
-    });
-    if (report.url.registrableDomain && !report.url.isIp) {
-      objects.push({
-        type: "indicator", spec_version: "2.1", id: stixId("indicator", `${report.id}:domain`),
-        created, modified, created_by_ref: identity.id,
-        name: `Domain: ${report.url.hostname}`,
-        indicator_types: [indicatorType],
-        pattern: `[domain-name:value = '${patternValue(report.url.hostname)}']`,
-        pattern_type: "stix", valid_from: created, confidence
-      });
-    }
-  }
-
-  const noteId = stixId("note", report.id);
   const reportId = stixId("report", report.id);
-  objects.push({
-    type: "note", spec_version: "2.1", id: noteId, created, modified, created_by_ref: identity.id,
-    abstract: `${report.verdict ? VERDICT_LABEL[report.verdict] : "Pending"} (score ${report.score ?? "n/a"})`,
-    content: [
-      report.summary ?? "",
-      "",
-      ...report.signals.map(s => `[${s.severity}] ${s.title}: ${s.detail}${s.evidence.length ? ` (evidence: ${s.evidence.join(" | ")})` : ""}`),
-      ...(report.note ? ["", `Analyst note: ${report.note}`] : [])
-    ].join("\n"),
-    object_refs: [reportId]
-  });
-
-  objects.push({
-    type: "report", spec_version: "2.1", id: reportId, created, modified, created_by_ref: identity.id,
-    name: `ThreatLens analysis ${report.id}`,
-    description: report.summary ?? "",
-    report_types: [flagged ? "threat-report" : "observed-data"],
-    published: modified,
-    object_refs: objects.filter(o => o.type === "indicator").map(o => o.id as string).concat(identity.id),
-    labels: [report.verdict ?? "pending", ...(report.label ? [report.label] : [])]
-  });
-
+  const inds = indicators(ctx);
+  const objects = [IDENTITY, ...inds, note(ctx, reportId), reportObject(ctx, reportId, inds.map(o => o.id as string))];
   return { type: "bundle", id: stixId("bundle", report.id), objects };
 }
