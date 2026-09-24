@@ -4,6 +4,23 @@
   "private": true,
   "description": "Self-hosted investigator for suspicious links and messages: safe multi-profile page fetch, cloaking detection, brand-impersonation checks, VirusTotal reputation and an optional AI summary.",
   "license": "MIT",
+  "homepage": "https://github.com/sunildehru/ThreatLens#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunildehru/ThreatLens.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sunildehru/ThreatLens/issues"
+  },
+  "keywords": [
+    "phishing",
+    "security",
+    "url-scanner",
+    "threat-intelligence",
+    "cloaking-detection",
+    "chrome-extension",
+    "self-hosted"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.13"

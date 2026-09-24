@@ -3,7 +3,7 @@ import { registrableDomainOf, type ProfileName, type ProfileObservation, type Si
 export const PROFILES: Record<ProfileName, { label: string; userAgent: string }> = {
   crawler: {
     label: "Security crawler",
-    userAgent: "Mozilla/5.0 (compatible; ThreatLens/1.0; +https://github.com/commitlesslife/ThreatLens)"
+    userAgent: "Mozilla/5.0 (compatible; ThreatLens/1.0; +https://github.com/sunildehru/ThreatLens)"
   },
   desktop: {
     label: "Desktop browser",
