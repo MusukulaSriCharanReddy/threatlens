@@ -23,6 +23,13 @@ Thumbs.db
 .idea/
 *.log
 
-# Private notes and agent files (kept locally, not published)
-docs/
+# Private notes (kept locally, not published).
+# Only the docs listed below are part of the repo.
+docs/*
+!docs/ARCHITECTURE.md
+!docs/screenshots/
 CHROMEWEBSTORE.md
+
+# Test output
+test-results/
+playwright-report/
