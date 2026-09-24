@@ -1,5 +1,56 @@
 import { collectLinks, isVisible, normalizeText, visibleText, type RawBlock, type SiteAdapter } from "./common.js";
 
+/** "Name <email>", or whichever of the two is present. */
+function senderOf(root: Element): string | null {
+  const senderEl = root.querySelector<HTMLElement>(".gD[email], span[email]");
+  if (!senderEl) return null;
+  const name = normalizeText(senderEl.getAttribute("name") ?? senderEl.textContent);
+  const email = senderEl.getAttribute("email") ?? "";
+  if (email && name && name !== email) return `${name} <${email}>`;
+  return email || name || null;
+}
+
+/** Opened messages in the reading pane, outermost container first. */
+function openedMessages(doc: Document): Element[] {
+  const roots = new Set<Element>();
+  for (const container of doc.querySelectorAll("div[data-message-id], div.adn.ads")) {
+    // `div.adn` sits inside `[data-message-id]`; keep the outermost.
+    roots.add(container.closest("div[data-message-id]") ?? container);
+  }
+  return [...roots].filter(isVisible);
+}
+
+function readingPaneBlocks(doc: Document): RawBlock[] {
+  const subject = normalizeText(doc.querySelector("h2.hP")?.textContent) || null;
+  const blocks: RawBlock[] = [];
+  for (const root of openedMessages(doc)) {
+    const body = root.querySelector(".a3s, .ii.gt");
+    const text = visibleText(body);
+    if (!body || !text) continue;
+    // The thread subject is scanned with the first message only, so a
+    // suspicious subject doesn't flag every reply in the thread.
+    blocks.push({ element: root, sender: senderOf(root), subject: blocks.length ? null : subject, text, links: collectLinks(body) });
+  }
+  return blocks;
+}
+
+function inboxRowBlock(row: HTMLElement): RawBlock | null {
+  const senderEl = row.querySelector<HTMLElement>("[email]");
+  const subject = normalizeText(row.querySelector(".bog")?.textContent) || null;
+  const snippet = normalizeText(row.querySelector(".y2")?.textContent).replace(/^[-–]\s*/, "");
+  if (!subject && !snippet) return null;
+  const sender = senderEl?.getAttribute("email") ?? (normalizeText(senderEl?.textContent) || null);
+  return { element: row, sender, subject, text: snippet, links: [] };
+}
+
+/** Inbox list view (no message open): sender, subject and snippet per row. */
+function inboxBlocks(doc: Document): RawBlock[] {
+  return [...doc.querySelectorAll<HTMLElement>("tr.zA")]
+    .filter(isVisible)
+    .map(inboxRowBlock)
+    .filter((b): b is RawBlock => b !== null);
+}
+
 /**
  * Gmail web (mail.google.com). Reads opened messages in the reading pane and,
  * when no message is open, the visible inbox rows (sender, subject, snippet).
@@ -15,48 +66,7 @@ export const GMAIL_WEB_ADAPTER: SiteAdapter = {
   },
 
   extract(doc) {
-    const blocks: RawBlock[] = [];
-    const subject = normalizeText(doc.querySelector("h2.hP")?.textContent) || null;
-
-    const messages = doc.querySelectorAll<HTMLElement>("div[data-message-id], div.adn.ads");
-    const seen = new Set<Element>();
-    for (const container of messages) {
-      // `div.adn` sits inside `[data-message-id]`; keep the outermost.
-      const root = container.closest("div[data-message-id]") ?? container;
-      if (seen.has(root) || !isVisible(root)) continue;
-      seen.add(root);
-
-      const senderEl = root.querySelector<HTMLElement>(".gD[email], span[email]");
-      const senderName = normalizeText(senderEl?.getAttribute("name") ?? senderEl?.textContent);
-      const senderEmail = senderEl?.getAttribute("email") ?? "";
-      const sender = senderEmail && senderName && senderName !== senderEmail ? `${senderName} <${senderEmail}>` : senderEmail || senderName || null;
-
-      const body = root.querySelector(".a3s, .ii.gt");
-      if (!body) continue;
-      const text = visibleText(body);
-      if (!text) continue;
-      // The thread subject is scanned with the first message only, so a
-      // suspicious subject doesn't flag every reply in the thread.
-      blocks.push({ element: root, sender, subject: blocks.length ? null : subject, text, links: collectLinks(body) });
-    }
-
-    if (blocks.length) return blocks;
-
-    // Inbox list view: no message open.
-    for (const row of doc.querySelectorAll<HTMLElement>("tr.zA")) {
-      if (!isVisible(row)) continue;
-      const senderEl = row.querySelector<HTMLElement>("[email]");
-      const rowSubject = normalizeText(row.querySelector(".bog")?.textContent) || null;
-      const snippet = normalizeText(row.querySelector(".y2")?.textContent).replace(/^[-–]\s*/, "");
-      if (!rowSubject && !snippet) continue;
-      blocks.push({
-        element: row,
-        sender: senderEl?.getAttribute("email") ?? (normalizeText(senderEl?.textContent) || null),
-        subject: rowSubject,
-        text: snippet,
-        links: []
-      });
-    }
-    return blocks;
+    const opened = readingPaneBlocks(doc);
+    return opened.length ? opened : inboxBlocks(doc);
   }
 };

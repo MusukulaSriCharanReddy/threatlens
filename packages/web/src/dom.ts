@@ -11,32 +11,37 @@ export type Attrs = Record<string, string | number | boolean | null | undefined 
 /** Only in-app hash routes may be set through `h()`. External links go through `externalLink()`. */
 const SAFE_HREF = /^#/;
 
+const FORBIDDEN_ATTRS = new Set(["style", "srcdoc", "src"]);
+
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs?: Attrs | null,
   ...children: Child[]
 ): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
-  if (attrs) {
-    for (const [key, value] of Object.entries(attrs)) {
-      if (value === null || value === undefined || value === false) continue;
-      if (key.startsWith("on")) {
-        if (typeof value !== "function") throw new Error(`Attribute ${key} must be a function.`);
-        el.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
-        continue;
-      }
-      if (typeof value === "function") throw new Error(`Attribute ${key} cannot be a function.`);
-      if (key === "href" && !SAFE_HREF.test(String(value))) {
-        throw new Error("h() only accepts in-app hash links; use externalLink() for external URLs.");
-      }
-      if (key === "style" || key === "srcdoc" || key === "src") {
-        throw new Error(`Attribute ${key} is not allowed through h().`);
-      }
-      el.setAttribute(key, value === true ? "" : String(value));
-    }
-  }
+  for (const [key, value] of Object.entries(attrs ?? {})) setAttr(el, key, value);
   append(el, children);
   return el;
+}
+
+/** Applies one attribute or `on*` listener, refusing anything that could execute or load content. */
+function setAttr(el: HTMLElement, key: string, value: Attrs[string]): void {
+  if (value === null || value === undefined || value === false) return;
+  if (key.startsWith("on")) {
+    if (typeof value !== "function") throw new Error(`Attribute ${key} must be a function.`);
+    el.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
+    return;
+  }
+  if (typeof value === "function") throw new Error(`Attribute ${key} cannot be a function.`);
+  assertSafeAttr(key, String(value));
+  el.setAttribute(key, value === true ? "" : String(value));
+}
+
+function assertSafeAttr(key: string, value: string): void {
+  if (key === "href" && !SAFE_HREF.test(value)) {
+    throw new Error("h() only accepts in-app hash links; use externalLink() for external URLs.");
+  }
+  if (FORBIDDEN_ATTRS.has(key)) throw new Error(`Attribute ${key} is not allowed through h().`);
 }
 
 export function append(parent: Node, children: Child[]): void {

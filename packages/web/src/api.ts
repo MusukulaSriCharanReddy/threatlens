@@ -110,39 +110,53 @@ interface RequestOptions {
 }
 
 async function request<T>(path: string, opts: RequestOptions = {}, attempt = 0): Promise<T> {
-  const { method = "GET", body, raw = false, auth = true } = opts;
-  if (auth && authRequired && !readToken()) {
-    const token = await askForToken("required");
-    if (!token) throw new ApiError(401, "unauthorized", "An access token is required to use this server.");
-  }
-
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const token = readToken();
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
-
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-  } catch {
-    reportConnectivity("offline");
-    throw new ApiError(0, "network", "Could not reach the ThreatLens server. Check that it is running.");
-  }
-  reportConnectivity("online");
-
+  const auth = opts.auth ?? true;
+  if (auth) await ensureToken();
+  const res = await send(path, opts, auth);
   if (res.status === 401 && auth && attempt < 3) {
     setToken(null);
     const fresh = await askForToken("rejected");
     if (fresh) return request<T>(path, opts, attempt + 1);
     throw new ApiError(401, "unauthorized", "The server rejected the access token.");
   }
+  return readResponse<T>(res, opts.raw ?? false);
+}
 
+/** Prompts for a token up front when the server requires one and none is stored. */
+async function ensureToken(): Promise<void> {
+  if (!authRequired || readToken()) return;
+  const token = await askForToken("required");
+  if (!token) throw new ApiError(401, "unauthorized", "An access token is required to use this server.");
+}
+
+function buildHeaders(hasBody: boolean, auth: boolean): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (hasBody) headers["Content-Type"] = "application/json";
+  const token = readToken();
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+/** Performs the fetch and reports connectivity; network failures become ApiError(0). */
+async function send(path: string, opts: RequestOptions, auth: boolean): Promise<Response> {
+  const hasBody = opts.body !== undefined;
+  try {
+    const res = await fetch(path, {
+      method: opts.method ?? "GET",
+      headers: buildHeaders(hasBody, auth),
+      body: hasBody ? JSON.stringify(opts.body) : undefined,
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+    reportConnectivity("online");
+    return res;
+  } catch {
+    reportConnectivity("offline");
+    throw new ApiError(0, "network", "Could not reach the ThreatLens server. Check that it is running.");
+  }
+}
+
+async function readResponse<T>(res: Response, raw: boolean): Promise<T> {
   if (!res.ok) throw await toApiError(res);
   if (raw) return res as T;
   if (res.status === 204) return undefined as T;
@@ -248,9 +262,13 @@ function filenameFrom(header: string | null): string | null {
   } catch {
     name = m[1];
   }
-  // Keep it a plain file name.
-  name = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 120);
-  return name || null;
+  return safeFilename(name);
+}
+
+/** Keeps a server-suggested name a plain file name: no path separators, reserved or control characters. */
+function safeFilename(name: string): string | null {
+  const cleaned = [...name].map(ch => (ch.charCodeAt(0) < 0x20 || '\\/:*?"<>|'.includes(ch) ? "_" : ch)).join("").slice(0, 120);
+  return cleaned || null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -286,26 +304,31 @@ export function watchAnalysis(id: string, handlers: WatchHandlers): () => void {
     handlers.onDone(status);
   };
 
-  const poll = async () => {
-    if (stopped || finished) return;
+  /** One poll; returns true when polling should continue. */
+  const pollOnce = async (): Promise<boolean> => {
     try {
       const report = await getAnalysis(id);
-      if (stopped || finished) return;
+      if (stopped || finished) return false;
       handlers.onPoll(report);
-      if (report.status === "completed" || report.status === "failed") {
-        finish(report.status);
-        return;
-      }
+      if (report.status !== "completed" && report.status !== "failed") return true;
+      finish(report.status);
+      return false;
     } catch (err) {
-      if (stopped) return;
-      const apiErr = err instanceof ApiError ? err : new ApiError(0, "unknown", String(err));
-      if (apiErr.status === 404 || apiErr.status === 401) {
-        handlers.onError(apiErr);
-        return;
-      }
-      // Network blips: keep trying.
+      return !stopped && keepPollingAfter(err);
     }
-    pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+  };
+
+  /** Not-found and auth failures end polling; network blips keep trying. */
+  const keepPollingAfter = (err: unknown): boolean => {
+    const apiErr = err instanceof ApiError ? err : new ApiError(0, "unknown", String(err));
+    if (apiErr.status !== 404 && apiErr.status !== 401) return true;
+    handlers.onError(apiErr);
+    return false;
+  };
+
+  const poll = async () => {
+    if (stopped || finished) return;
+    if (await pollOnce()) pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
   };
 
   const fallBackToPolling = () => {

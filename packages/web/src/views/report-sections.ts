@@ -20,7 +20,8 @@ import {
   STAGE_ORDER,
   STATE_LABEL,
   STATE_TONE,
-  VERDICT_TONE
+  VERDICT_TONE,
+  type Tone
 } from "../format.js";
 import { icon, type IconName } from "../icons.js";
 
@@ -246,96 +247,104 @@ function forms(list: FormSummary[]): Child {
 
 /* VirusTotal */
 
+const hasLink = (report: Report): boolean => Boolean(report.input.url || report.url);
+
+/** Summary-line text for lookups that didn't return data. */
+const REPUTATION_STATUS_TEXT: Record<Exclude<Reputation["status"], "ok">, string> = {
+  not_found: "Unknown to VirusTotal",
+  not_configured: "Not configured",
+  rate_limited: "Rate limited",
+  error: "Lookup failed"
+};
+
 function reputationStatus(rep: Reputation | null, report: Report): string {
-  if (!rep) return report.input.url || report.url ? "Not checked" : "No link";
-  switch (rep.status) {
-    case "ok":
-      if (!rep.stats) return "No data";
-      if (rep.stats.malicious > 0) return `${rep.stats.malicious} engines flag it`;
-      if (rep.stats.suspicious > 0) return `${rep.stats.suspicious} engines call it suspicious`;
-      return "No engines flag it";
-    case "not_found":
-      return "Unknown to VirusTotal";
-    case "not_configured":
-      return "Not configured";
-    case "rate_limited":
-      return "Rate limited";
-    case "error":
-      return "Lookup failed";
-  }
+  if (!rep) return hasLink(report) ? "Not checked" : "No link";
+  if (rep.status !== "ok") return REPUTATION_STATUS_TEXT[rep.status];
+  if (!rep.stats) return "No data";
+  if (rep.stats.malicious > 0) return `${rep.stats.malicious} engines flag it`;
+  if (rep.stats.suspicious > 0) return `${rep.stats.suspicious} engines call it suspicious`;
+  return "No engines flag it";
 }
+
+/** Body for lookups that didn't return data. */
+const REPUTATION_STATUS_BODY: Record<Exclude<Reputation["status"], "ok">, (rep: Reputation) => Child[]> = {
+  not_configured: () => [muted("VirusTotal lookups are off. To turn them on, add VIRUSTOTAL_API_KEY to the server's .env file and restart it.")],
+  not_found: () => [muted("VirusTotal has no record of this link or its domain. New phishing pages are often unknown, so this doesn't mean it's safe.")],
+  rate_limited: rep => [muted("The VirusTotal quota ran out. Re-run the check later to get reputation data."), rep.error ? mono(rep.error) : null],
+  error: rep => [muted("The VirusTotal lookup failed."), rep.error ? mono(rep.error) : null]
+};
 
 function reputationBody(report: Report): Child[] {
   const rep = report.reputation;
   if (!rep) {
-    return [muted(report.coverage.reputation?.note ?? (report.input.url || report.url ? "Reputation wasn't checked for this report." : "There was no link to look up."))];
+    return [muted(report.coverage.reputation?.note ?? (hasLink(report) ? "Reputation wasn't checked for this report." : "There was no link to look up."))];
   }
-  switch (rep.status) {
-    case "not_configured":
-      return [muted("VirusTotal lookups are off. To turn them on, add VIRUSTOTAL_API_KEY to the server's .env file and restart it.")];
-    case "not_found":
-      return [muted("VirusTotal has no record of this link or its domain. New phishing pages are often unknown, so this doesn't mean it's safe.")];
-    case "rate_limited":
-      return [muted("The VirusTotal quota ran out. Re-run the check later to get reputation data."), rep.error ? mono(rep.error) : null];
-    case "error":
-      return [muted("The VirusTotal lookup failed."), rep.error ? mono(rep.error) : null];
-    case "ok":
-      break;
-  }
-  const out: Child[] = [muted(rep.scope === "domain" ? "VirusTotal doesn't know this exact link, so these results are for its domain." : "Results for this exact link.")];
-  if (rep.stats) {
-    const stat = (label: string, value: number, tone: string) =>
-      h("div", { class: `stat${value > 0 ? ` tone-${tone}` : ""}` }, h("dt", null, label), h("dd", { class: "num" }, formatNumber(value)));
-    out.push(
-      h(
-        "dl",
-        { class: "stats" },
-        stat("Malicious", rep.stats.malicious, "danger"),
-        stat("Suspicious", rep.stats.suspicious, "warn"),
-        stat("Harmless", rep.stats.harmless, "neutral"),
-        stat("Undetected", rep.stats.undetected, "neutral")
-      )
-    );
-  }
+  if (rep.status !== "ok") return REPUTATION_STATUS_BODY[rep.status](rep);
+  return [
+    muted(rep.scope === "domain" ? "VirusTotal doesn't know this exact link, so these results are for its domain." : "Results for this exact link."),
+    reputationStats(rep),
+    reputationFacts(rep),
+    detectionsTable(rep),
+    permalink(rep)
+  ];
+}
+
+function reputationStats(rep: Reputation): HTMLElement | null {
+  if (!rep.stats) return null;
+  const stat = (label: string, value: number, tone: string) =>
+    h("div", { class: `stat${value > 0 ? ` tone-${tone}` : ""}` }, h("dt", null, label), h("dd", { class: "num" }, formatNumber(value)));
+  return h(
+    "dl",
+    { class: "stats" },
+    stat("Malicious", rep.stats.malicious, "danger"),
+    stat("Suspicious", rep.stats.suspicious, "warn"),
+    stat("Harmless", rep.stats.harmless, "neutral"),
+    stat("Undetected", rep.stats.undetected, "neutral")
+  );
+}
+
+function reputationFacts(rep: Reputation): HTMLElement | null {
   const facts: string[] = [];
   if (rep.reputation !== null) facts.push(`Community score ${rep.reputation}`);
   if (rep.lastAnalysisDate) facts.push(`last analysed ${formatDateTime(rep.lastAnalysisDate)}`);
   if (rep.categories.length) facts.push(`categories: ${rep.categories.join(", ")}`);
-  if (facts.length) out.push(h("p", { class: "muted num" }, facts.join(" · ")));
+  return facts.length ? h("p", { class: "muted num" }, facts.join(" · ")) : null;
+}
 
-  if (rep.detections.length) {
-    out.push(
+const DETECTION_TONE: Record<string, Tone> = { malicious: "danger", suspicious: "warn" };
+
+function detectionsTable(rep: Reputation): HTMLElement | null {
+  if (!rep.detections.length) return null;
+  return h(
+    "div",
+    { class: "table-wrap", tabindex: 0, role: "region", "aria-label": "Engine detections" },
+    h(
+      "table",
+      { class: "data-table" },
+      h("caption", { class: "sr-only" }, "Engines that flagged this link"),
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Engine"), h("th", { scope: "col" }, "Category"), h("th", { scope: "col" }, "Result"))),
       h(
-        "div",
-        { class: "table-wrap", tabindex: 0, role: "region", "aria-label": "Engine detections" },
-        h(
-          "table",
-          { class: "data-table" },
-          h("caption", { class: "sr-only" }, "Engines that flagged this link"),
-          h("thead", null, h("tr", null, h("th", { scope: "col" }, "Engine"), h("th", { scope: "col" }, "Category"), h("th", { scope: "col" }, "Result"))),
+        "tbody",
+        null,
+        rep.detections.map(d =>
           h(
-            "tbody",
+            "tr",
             null,
-            rep.detections.map(d =>
-              h(
-                "tr",
-                null,
-                h("td", null, d.engine),
-                h("td", null, marker(d.category === "malicious" ? "danger" : d.category === "suspicious" ? "warn" : "neutral", d.category.charAt(0).toUpperCase() + d.category.slice(1))),
-                h("td", null, mono(d.result))
-              )
-            )
+            h("td", null, d.engine),
+            h("td", null, marker(DETECTION_TONE[d.category] ?? "neutral", d.category.charAt(0).toUpperCase() + d.category.slice(1))),
+            h("td", null, mono(d.result))
           )
         )
       )
-    );
-  }
+    )
+  );
+}
+
+function permalink(rep: Reputation): HTMLElement | null {
   const link = externalLink(rep.permalink, "Open on VirusTotal");
-  if (link) {
-    link.append(icon("external-link", 14));
-    out.push(h("p", null, link));
-  }
-  return out;
+  if (!link) return null;
+  link.append(icon("external-link", 14));
+  return h("p", null, link);
 }
 
 /* Indicators */

@@ -1,7 +1,7 @@
 import type { Verdict } from "@threatlens/core";
 import { defang, plural, verdictLabel } from "../format.js";
 import type { Investigation, ItemSignal, PageScan, ScannedItem } from "../types.js";
-import { h, icon, type IconName } from "./dom.js";
+import { h, icon, type Child, type IconName } from "./dom.js";
 
 export interface RenderContext {
   highlightedId: string | null;
@@ -79,36 +79,35 @@ const STATUS_TEXT: Record<Investigation["status"], string> = {
   error: "Couldn't complete the analysis"
 };
 
-export function investigationBody(inv: Investigation, ctx: RenderContext): HTMLElement {
-  const body = h("div", { class: "inv" });
-  if (isActive(inv)) {
-    body.append(h("p", { class: "inv-status" }, icon("refresh-cw", 14, "icon spin"), STATUS_TEXT[inv.status]));
-  } else if (inv.verdict) {
-    body.append(
-      h(
-        "div",
-        { class: "inv-head" },
-        verdictMarker(inv.verdict),
-        inv.score !== null ? h("span", { class: "inv-score", text: `${inv.score} / 100` }) : null
-      )
-    );
-  } else {
-    body.append(h("p", { class: "inv-status", text: STATUS_TEXT[inv.status] }));
-  }
-  if (inv.summary) body.append(h("p", { class: "inv-summary", text: inv.summary }));
-  const signals = signalList(inv.signals);
-  if (signals) body.append(signals);
-  if (inv.error) body.append(h("p", { class: "notice tone-danger", text: inv.error.message }));
+function investigationHead(inv: Investigation): HTMLElement {
+  if (isActive(inv)) return h("p", { class: "inv-status" }, icon("refresh-cw", 14, "icon spin"), STATUS_TEXT[inv.status]);
+  if (!inv.verdict) return h("p", { class: "inv-status", text: STATUS_TEXT[inv.status] });
+  const score = inv.score !== null ? h("span", { class: "inv-score", text: `${inv.score} / 100` }) : null;
+  return h("div", { class: "inv-head" }, verdictMarker(inv.verdict), score);
+}
 
+function investigationActions(inv: Investigation, ctx: RenderContext): HTMLElement | null {
   const actions = h("div", { class: "actions" });
   if (inv.analysisId) {
     actions.append(h("button", { class: "btn btn-secondary btn-sm", type: "button", onClick: () => ctx.onOpenReport(inv) }, "Open full report", icon("external-link", 14)));
   }
-  if (inv.error && (inv.error.kind === "auth" || inv.error.kind === "unreachable")) {
+  const kind = inv.error?.kind;
+  if (kind === "auth" || kind === "unreachable") {
     actions.append(h("button", { class: "btn btn-secondary btn-sm", type: "button", text: "Open settings", onClick: () => ctx.onOpenSettings() }));
   }
-  if (actions.childElementCount) body.append(actions);
-  return body;
+  return actions.childElementCount ? actions : null;
+}
+
+export function investigationBody(inv: Investigation, ctx: RenderContext): HTMLElement {
+  return h(
+    "div",
+    { class: "inv" },
+    investigationHead(inv),
+    inv.summary ? h("p", { class: "inv-summary", text: inv.summary }) : null,
+    signalList(inv.signals),
+    inv.error ? h("p", { class: "notice tone-danger", text: inv.error.message }) : null,
+    investigationActions(inv, ctx)
+  );
 }
 
 export function linkCheckCard(inv: Investigation, ctx: RenderContext): HTMLElement {
@@ -130,46 +129,55 @@ export function linkCheckCard(inv: Investigation, ctx: RenderContext): HTMLEleme
 /* Scan results                                                        */
 /* ------------------------------------------------------------------ */
 
-function itemRow(scan: PageScan, item: ScannedItem, ctx: RenderContext, slots: Map<string, HTMLElement>): HTMLElement {
-  const key = itemKey(scan, item);
-  const title = item.sender ?? item.subject;
-  const inv = ctx.investigations.find(i => i.key === key);
-  const running = inv ? isActive(inv) : false;
-  const slot = h("div", { class: "inv-slot" });
-  if (inv) slot.append(h("div", { class: "inv-card" }, investigationBody(inv, ctx)));
-  slots.set(key, slot);
-
-  const investigateBtn = h("button", {
+function investigateButton(key: string, item: ScannedItem, ctx: RenderContext, running: boolean): HTMLButtonElement {
+  const button = h("button", {
     class: `btn ${item.verdict === "low_risk" ? "btn-secondary" : "btn-primary"} btn-sm`,
     type: "button",
     text: running ? "Investigating…" : "Investigate",
     title: "Send this link and a short excerpt to your ThreatLens server",
     onClick: e => ctx.onInvestigate(key, item, e.currentTarget as HTMLButtonElement)
   });
-  investigateBtn.disabled = running;
+  button.disabled = running;
+  return button;
+}
+
+function highlightButton(item: ScannedItem, ctx: RenderContext): HTMLButtonElement {
   const highlighted = ctx.highlightedId === item.id;
+  return h("button", {
+    class: "btn btn-ghost btn-sm",
+    type: "button",
+    text: highlighted ? "Hide on page" : "Show on page",
+    aria: { pressed: String(highlighted) },
+    onClick: () => ctx.onHighlight(item)
+  });
+}
+
+/** Title, subject and preview lines. Without a sender or subject the preview becomes the title. */
+function itemText(item: ScannedItem): Child[] {
+  const title = item.sender ?? item.subject;
+  const previewClass = title ? "item-preview" : "item-title item-excerpt";
+  return [
+    title ? h("p", { class: "item-title", text: title, title }) : null,
+    item.sender && item.subject ? h("p", { class: "item-sub", text: item.subject }) : null,
+    item.preview ? h("p", { class: previewClass, text: item.preview }) : null
+  ];
+}
+
+function itemRow(scan: PageScan, item: ScannedItem, ctx: RenderContext, slots: Map<string, HTMLElement>): HTMLElement {
+  const key = itemKey(scan, item);
+  const inv = ctx.investigations.find(i => i.key === key);
+  const slot = h("div", { class: "inv-slot" });
+  refreshSlot(slot, inv, ctx);
+  slots.set(key, slot);
 
   return h(
     "li",
     { class: "item" },
     h("div", { class: "item-meta" }, verdictMarker(item.verdict), h("span", { class: "item-score", text: `${item.score} / 100` })),
-    title ? h("p", { class: "item-title", text: title, title }) : null,
-    item.sender && item.subject ? h("p", { class: "item-sub", text: item.subject }) : null,
-    item.preview ? h("p", { class: title ? "item-preview" : "item-title item-excerpt", text: item.preview }) : null,
+    ...itemText(item),
     item.primaryUrl ? linkLine(item.primaryUrl, item.linkCount - 1) : null,
     signalList(item.signals.slice(0, 2)),
-    h(
-      "div",
-      { class: "actions" },
-      investigateBtn,
-      h("button", {
-        class: "btn btn-ghost btn-sm",
-        type: "button",
-        text: highlighted ? "Hide on page" : "Show on page",
-        aria: { pressed: String(highlighted) },
-        onClick: () => ctx.onHighlight(item)
-      })
-    ),
+    h("div", { class: "actions" }, investigateButton(key, item, ctx, inv ? isActive(inv) : false), highlightButton(item, ctx)),
     slot
   );
 }

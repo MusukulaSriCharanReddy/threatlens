@@ -101,14 +101,17 @@ async function copyText(text: string): Promise<boolean> {
   ta.value = text;
   document.body.appendChild(ta);
   ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch {
-    ok = false;
-  }
+  const ok = execCopy();
   ta.remove();
   return ok;
+}
+
+function execCopy(): boolean {
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  }
 }
 
 export function copyButton(value: string, label: string): HTMLButtonElement {
@@ -178,7 +181,15 @@ export function confirmDialog(opts: { title: string; body: string; confirm: stri
   });
 }
 
-export function tokenDialog(reason: "required" | "rejected" | "change"): Promise<string | null> {
+type TokenReason = "required" | "rejected" | "change";
+
+const TOKEN_PROMPT_TEXT: Record<TokenReason, string> = {
+  rejected: "The server didn't accept the saved token. Enter the current API_TOKEN value from the server's .env file.",
+  change: "Enter a new API_TOKEN value. It replaces the token saved in this browser.",
+  required: "This server asks for an access token. Enter the API_TOKEN value from the server's .env file."
+};
+
+export function tokenDialog(reason: TokenReason): Promise<string | null> {
   return new Promise(resolve => {
     const input = h("input", {
       id: "token-input",
@@ -199,11 +210,7 @@ export function tokenDialog(reason: "required" | "rejected" | "change"): Promise
         h(
           "p",
           { class: "muted" },
-          reason === "rejected"
-            ? "The server didn't accept the saved token. Enter the current API_TOKEN value from the server's .env file."
-            : reason === "change"
-              ? "Enter a new API_TOKEN value. It replaces the token saved in this browser."
-              : "This server asks for an access token. Enter the API_TOKEN value from the server's .env file."
+          TOKEN_PROMPT_TEXT[reason]
         ),
         h("label", { class: "label", for: "token-input" }, "Token"),
         input,

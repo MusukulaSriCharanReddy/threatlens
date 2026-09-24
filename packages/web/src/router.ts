@@ -14,22 +14,24 @@ export function parseRoute(hash: string): Route {
   const path = pathPart.replace(/\/+$/, "") || "/";
   const params = new URLSearchParams(queryPart);
 
-  if (path === "/" || path === "") {
-    return { name: "analyze", prefillUrl: params.get("url") };
-  }
+  if (path === "/") return { name: "analyze", prefillUrl: params.get("url") };
   const report = /^\/analysis\/([A-Za-z0-9_-]{1,128})$/.exec(path);
   if (report?.[1]) return { name: "report", id: report[1] };
-  if (path === "/history") {
-    const v = params.get("verdict");
-    const page = Number.parseInt(params.get("page") ?? "1", 10);
-    return {
-      name: "history",
-      q: params.get("q") ?? "",
-      verdict: v && (VERDICTS as readonly string[]).includes(v) ? (v as Verdict) : null,
-      page: Number.isFinite(page) && page > 0 ? page : 1
-    };
-  }
+  if (path === "/history") return parseHistory(params);
   return { name: "not_found" };
+}
+
+function parseHistory(params: URLSearchParams): Route {
+  return { name: "history", q: params.get("q") ?? "", verdict: parseVerdict(params.get("verdict")), page: parsePage(params.get("page")) };
+}
+
+function parseVerdict(v: string | null): Verdict | null {
+  return v && (VERDICTS as readonly string[]).includes(v) ? (v as Verdict) : null;
+}
+
+function parsePage(raw: string | null): number {
+  const page = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(page) && page > 0 ? page : 1;
 }
 
 export function historyHash(q: string, verdict: Verdict | null, page: number): string {

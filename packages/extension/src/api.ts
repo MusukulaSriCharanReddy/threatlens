@@ -28,18 +28,22 @@ export function reportUrl(serverUrl: string, id: string): string {
   return `${serverUrl}/#/analysis/${encodeURIComponent(id)}`;
 }
 
-async function request<T>(config: ServerConfig, path: string, init: RequestInit = {}): Promise<T> {
+function requestHeaders(config: ServerConfig, hasBody: boolean): Record<string, string> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (init.body) headers["Content-Type"] = "application/json";
-  if (config.apiToken.trim()) headers.Authorization = `Bearer ${config.apiToken.trim()}`;
+  if (hasBody) headers["Content-Type"] = "application/json";
+  const token = config.apiToken.trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
+/** fetch with a timeout; network failures become `timeout` or `unreachable` ApiErrors. */
+async function send(config: ServerConfig, path: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let response: Response;
   try {
-    response = await fetch(`${config.serverUrl}${path}`, {
+    return await fetch(`${config.serverUrl}${path}`, {
       ...init,
-      headers,
+      headers: requestHeaders(config, Boolean(init.body)),
       signal: controller.signal,
       credentials: "omit",
       cache: "no-store"
@@ -53,36 +57,48 @@ async function request<T>(config: ServerConfig, path: string, init: RequestInit 
   } finally {
     clearTimeout(timer);
   }
+}
 
-  const body = (await response.json().catch(() => null)) as unknown;
-  if (response.ok) return body as T;
+/** The `{ error: { message } }` text from an error body, if present. */
+function serverMessageOf(body: unknown): string | null {
+  if (!body || typeof body !== "object" || !("error" in body)) return null;
+  const message = (body as { error?: { message?: unknown } }).error?.message;
+  return typeof message === "string" ? message : null;
+}
 
-  const serverMessage =
-    body && typeof body === "object" && "error" in body && typeof (body as { error?: { message?: unknown } }).error?.message === "string"
-      ? (body as { error: { message: string } }).error.message
-      : null;
+function retryAfterMsOf(response: Response): number | null {
+  const retryAfter = Number(response.headers.get("Retry-After"));
+  return Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : null;
+}
 
-  if (response.status === 401 || response.status === 403) {
-    throw new ApiError(
+const INVALID_STATUSES = new Set([400, 413, 422]);
+
+function errorFor(response: Response, serverMessage: string | null, config: ServerConfig): ApiError {
+  const { status } = response;
+  if (status === 401 || status === 403) {
+    return new ApiError(
       "auth",
       config.apiToken.trim()
         ? "The server rejected the API token. Update it in Settings."
         : "This server requires an API token. Add it in Settings."
     );
   }
-  if (response.status === 429) {
-    const retryAfter = Number(response.headers.get("Retry-After"));
-    const retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : null;
-    throw new ApiError(
-      "rate_limit",
-      serverMessage ?? `The server is rate-limiting requests. Try again${retryAfterMs ? ` in ${Math.ceil(retryAfterMs / 1000)}s` : " shortly"}.`,
-      retryAfterMs
-    );
+  if (status === 429) {
+    const retryAfterMs = retryAfterMsOf(response);
+    const when = retryAfterMs ? ` in ${Math.ceil(retryAfterMs / 1000)}s` : " shortly";
+    return new ApiError("rate_limit", serverMessage ?? `The server is rate-limiting requests. Try again${when}.`, retryAfterMs);
   }
-  if (response.status === 400 || response.status === 413 || response.status === 422) {
-    throw new ApiError("invalid", serverMessage ?? `The server rejected the request (HTTP ${response.status}).`);
+  if (INVALID_STATUSES.has(status)) {
+    return new ApiError("invalid", serverMessage ?? `The server rejected the request (HTTP ${status}).`);
   }
-  throw new ApiError("server", serverMessage ?? `The server returned an error (HTTP ${response.status}).`);
+  return new ApiError("server", serverMessage ?? `The server returned an error (HTTP ${status}).`);
+}
+
+async function request<T>(config: ServerConfig, path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(config, path, init);
+  const body = (await response.json().catch(() => null)) as unknown;
+  if (response.ok) return body as T;
+  throw errorFor(response, serverMessageOf(body), config);
 }
 
 export function getServerInfo(config: ServerConfig): Promise<ServerInfo> {

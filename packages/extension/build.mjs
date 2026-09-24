@@ -125,27 +125,32 @@ function shade(x, y) {
   return dx <= half ? shield : tile;
 }
 
+const SUPERSAMPLE = 4;
+
+/** Averages the shape colour over a SUPERSAMPLE x SUPERSAMPLE grid inside one pixel. */
+function samplePixel(px, py, size) {
+  const ss = SUPERSAMPLE;
+  const sum = [0, 0, 0, 0];
+  for (let n = 0; n < ss * ss; n++) {
+    const sx = n % ss;
+    const sy = Math.floor(n / ss);
+    const c = shade((px + (sx + 0.5) / ss) / size, (py + (sy + 0.5) / ss) / size);
+    if (!c) continue;
+    sum[0] += c[0];
+    sum[1] += c[1];
+    sum[2] += c[2];
+    sum[3]++;
+  }
+  const [r, g, b, a] = sum;
+  const rgb = a ? [Math.round(r / a), Math.round(g / a), Math.round(b / a)] : [0, 0, 0];
+  return [...rgb, Math.round((a / (ss * ss)) * 255)];
+}
+
 function renderIcon(size) {
-  const ss = 4; // supersampling
   const out = Buffer.alloc(size * size * 4);
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < ss; sy++) {
-        for (let sx = 0; sx < ss; sx++) {
-          const c = shade((px + (sx + 0.5) / ss) / size, (py + (sy + 0.5) / ss) / size);
-          if (!c) continue;
-          r += c[0]; g += c[1]; b += c[2]; a++;
-        }
-      }
-      const i = (py * size + px) * 4;
-      if (a) {
-        out[i] = Math.round(r / a);
-        out[i + 1] = Math.round(g / a);
-        out[i + 2] = Math.round(b / a);
-      }
-      out[i + 3] = Math.round((a / (ss * ss)) * 255);
-    }
+  for (let p = 0; p < size * size; p++) {
+    const rgba = samplePixel(p % size, Math.floor(p / size), size);
+    out.set(rgba, p * 4);
   }
   return encodePng(size, out);
 }

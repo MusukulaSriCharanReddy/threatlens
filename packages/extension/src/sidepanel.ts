@@ -1,4 +1,5 @@
-import { ApiError, getServerInfo, reportUrl } from "./api.js";
+import type { ServerInfo } from "@threatlens/core";
+import { getServerInfo, reportUrl } from "./api.js";
 import { setScanBadge } from "./badge.js";
 import { INVESTIGATION_PREFIX, clearInvestigations, listInvestigations } from "./investigations.js";
 import { AUTO_SCAN_SITES, disableAutoScan, enableAutoScan, reconcileAutoScan, revokeAllSiteAccess } from "./sites.js";
@@ -62,9 +63,11 @@ function showView(view: View): void {
   if (view === "settings") fillSettingsForm();
 }
 
+const NOTICE_CLASS = { info: "notice", ok: "notice tone-safe", error: "notice tone-danger" } as const;
+
 function setNotice(el: HTMLElement, kind: "info" | "ok" | "error" | null, message = ""): void {
   el.hidden = !kind;
-  el.className = kind === "ok" ? "notice tone-safe" : kind === "error" ? "notice tone-danger" : "notice";
+  el.className = NOTICE_CLASS[kind ?? "info"];
   el.textContent = message;
 }
 
@@ -105,6 +108,31 @@ function describeInjectionError(error: unknown): string {
   return "This page couldn't be scanned.";
 }
 
+/** Injects the content script and asks it for an on-device scan of the page. */
+async function scanTab(tabId: number): Promise<PageScan | null> {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/content.js"] });
+  const [injection] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => window.__threatlens?.scan() ?? null
+  });
+  return (injection?.result ?? null) as PageScan | null;
+}
+
+async function showTabScan(tabId: number, seq: number): Promise<void> {
+  try {
+    const scan = await scanTab(tabId);
+    if (seq !== scanSeq) return;
+    if (!scan) {
+      renderScanError("This page type isn't supported.");
+      return;
+    }
+    renderScan(scan);
+    await setScanBadge(tabId, scan);
+  } catch (error) {
+    if (seq === scanSeq) renderScanError(describeInjectionError(error));
+  }
+}
+
 async function scanCurrentTab(): Promise<void> {
   if (!settings?.consentGranted) return;
   const seq = ++scanSeq;
@@ -118,26 +146,8 @@ async function scanCurrentTab(): Promise<void> {
   }
   ui.summary.textContent = "Checking this page…";
   ui.btnRescan.classList.add("is-busy");
-  try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/content.js"] });
-    const [injection] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => window.__threatlens?.scan() ?? null
-    });
-    if (seq !== scanSeq) return;
-    const scan = (injection?.result ?? null) as PageScan | null;
-    if (!scan) {
-      renderScanError("This page type isn't supported.");
-      return;
-    }
-    renderScan(scan);
-    await setScanBadge(tabId, scan);
-  } catch (error) {
-    if (seq !== scanSeq) return;
-    renderScanError(describeInjectionError(error));
-  } finally {
-    if (seq === scanSeq) ui.btnRescan.classList.remove("is-busy");
-  }
+  await showTabScan(tabId, seq);
+  if (seq === scanSeq) ui.btnRescan.classList.remove("is-busy");
 }
 
 async function callPage<T>(func: (...args: string[]) => T, ...args: string[]): Promise<T | null> {
@@ -236,40 +246,47 @@ ui.serverForm.addEventListener("submit", async e => {
   }
 });
 
-ui.btnTest.addEventListener("click", async () => {
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function describeServer(info: ServerInfo): string[] {
+  const { virustotal, ai, aiModel } = info.integrations;
+  const model = aiModel ? ` (${aiModel})` : "";
+  return [`Connected to ThreatLens ${info.version}.`, `VirusTotal ${virustotal ? "on" : "off"}.`, `AI summary ${ai ? `on${model}` : "off"}.`];
+}
+
+/** Notice text and tone for a successful /api/info answer. */
+function connectionResult(info: ServerInfo, values: { serverUrl: string; apiToken: string }): ["ok" | "error", string] {
+  if (info?.name !== "threatlens") return ["error", "Something answered at that address, but it isn't a ThreatLens server."];
+  const parts = describeServer(info);
+  if (info.authRequired && !values.apiToken) return ["error", `${parts.join(" ")} This server requires an API token; add one to investigate.`];
+  if (info.authRequired) parts.push("Token required.");
+  const saved = settings.serverUrl === values.serverUrl && settings.apiToken === values.apiToken;
+  return ["ok", `${parts.join(" ")}${saved ? "" : " Remember to save."}`];
+}
+
+async function testConnection(): Promise<void> {
   let values: { serverUrl: string; apiToken: string };
   try {
     values = readServerForm();
   } catch (error) {
-    setNotice(ui.serverStatus, "error", error instanceof Error ? error.message : "Invalid server URL.");
+    setNotice(ui.serverStatus, "error", errorMessage(error, "Invalid server URL."));
     return;
   }
   ui.btnTest.disabled = true;
   setNotice(ui.serverStatus, "info", "Connecting…");
   try {
-    const info = await getServerInfo(values);
-    if (info?.name !== "threatlens") {
-      setNotice(ui.serverStatus, "error", "Something answered at that address, but it isn't a ThreatLens server.");
-      return;
-    }
-    const parts = [
-      `Connected to ThreatLens ${info.version}.`,
-      `VirusTotal ${info.integrations.virustotal ? "on" : "off"}.`,
-      `AI summary ${info.integrations.ai ? `on${info.integrations.aiModel ? ` (${info.integrations.aiModel})` : ""}` : "off"}.`
-    ];
-    if (info.authRequired && !values.apiToken) {
-      setNotice(ui.serverStatus, "error", `${parts.join(" ")} This server requires an API token; add one to investigate.`);
-      return;
-    }
-    if (info.authRequired) parts.push("Token required.");
-    const saved = settings.serverUrl === values.serverUrl && settings.apiToken === values.apiToken;
-    setNotice(ui.serverStatus, "ok", `${parts.join(" ")}${saved ? "" : " Remember to save."}`);
+    const [tone, message] = connectionResult(await getServerInfo(values), values);
+    setNotice(ui.serverStatus, tone, message);
   } catch (error) {
-    setNotice(ui.serverStatus, "error", error instanceof ApiError || error instanceof Error ? error.message : "Connection failed.");
+    setNotice(ui.serverStatus, "error", errorMessage(error, "Connection failed."));
   } finally {
     ui.btnTest.disabled = false;
   }
-});
+}
+
+ui.btnTest.addEventListener("click", () => void testConnection());
 
 for (const site of Object.keys(ui.siteToggles) as SiteId[]) {
   const toggle = ui.siteToggles[site];
@@ -330,8 +347,9 @@ ui.btnGrant.addEventListener("click", async () => {
 });
 
 ui.btnRescan.addEventListener("click", () => void scanCurrentTab());
-ui.btnSettings.addEventListener("click", () => showView(ui.viewSettings.hidden ? "settings" : settings.consentGranted ? "active" : "consent"));
-ui.btnCloseSettings.addEventListener("click", () => showView(settings.consentGranted ? "active" : "consent"));
+const homeView = (): View => (settings.consentGranted ? "active" : "consent");
+ui.btnSettings.addEventListener("click", () => showView(ui.viewSettings.hidden ? "settings" : homeView()));
+ui.btnCloseSettings.addEventListener("click", () => showView(homeView()));
 
 chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
   if (sender.id !== chrome.runtime.id || !settings?.consentGranted) return;

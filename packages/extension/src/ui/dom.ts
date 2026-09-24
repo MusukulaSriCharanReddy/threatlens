@@ -13,14 +13,18 @@ export interface Props {
   onClick?: (e: MouseEvent) => void;
 }
 
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
+function applyProps(el: HTMLElement, props: Props): void {
   if (props.class) el.className = props.class;
   if (props.text !== undefined) el.textContent = props.text;
   if (props.title) el.title = props.title;
   if (props.type && el instanceof HTMLButtonElement) el.type = props.type;
   for (const [name, value] of Object.entries(props.aria ?? {})) el.setAttribute(`aria-${name}`, value);
-  if (props.onClick) (el as HTMLElement).addEventListener("click", props.onClick);
+  if (props.onClick) el.addEventListener("click", props.onClick);
+}
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  applyProps(el, props);
   for (const child of children) {
     if (child === null || child === undefined || child === false) continue;
     el.append(typeof child === "string" ? document.createTextNode(child) : child);
