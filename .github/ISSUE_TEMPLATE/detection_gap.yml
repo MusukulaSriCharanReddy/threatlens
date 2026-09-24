@@ -1,0 +1,24 @@
+name: Missed or wrong detection
+description: ThreatLens missed a phishing/scam page, or flagged a legitimate one.
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **defang** links (`hxxps://evil[.]com`) and remove any personal data from messages before posting.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options: [Missed something malicious (false negative), Flagged something legitimate (false positive)]
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link (defanged)
+  - type: textarea
+    id: evidence
+    attributes:
+      label: What should ThreatLens have noticed?
+      description: For example "the page shows a Microsoft login but posts to a Telegram bot". Attach the exported report JSON if you can.
