@@ -11,6 +11,6 @@
   "dependencies": {
     "@threatlens/core": "*",
     "express": "^4.21.2",
-    "node-html-parser": "^9.0.4"
+    "node-html-parser": "^9.0.20"
   }
 }
