@@ -57,6 +57,8 @@ function readDelta(input: string, start: number, bias: number): { pos: number; d
  * Returns null for malformed input rather than throwing.
  */
 export function decodePunycode(input: string): string | null {
+  // A DNS label is at most 63 characters, "xn--" included.
+  if (input.length > 59) return null;
   const basicEnd = input.lastIndexOf("-");
   const output = [...(basicEnd > 0 ? input.slice(0, basicEnd) : "")].map(ch => ch.codePointAt(0)!);
   if (output.some(cp => cp >= 0x80)) return null;

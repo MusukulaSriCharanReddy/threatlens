@@ -164,26 +164,28 @@ interface LatinReading {
   text: string;
   /** Characters that were accented or look-alike letters. */
   changed: boolean[];
-  /** Characters that were look-alike letters from another script (Cyrillic а, Greek ο), not just accented. */
+  /** Characters that were look-alike letters from another script (Cyrillic а, Greek ο), not Latin letters with or without accents. */
   foreign: boolean[];
 }
 
-/** The plain-Latin reading of a hostname, and which of its characters were swapped. */
+/** The plain-Latin reading of a hostname, and which of its characters were swapped. Indexes count UTF-16 units, as `text` does. */
 function readAsLatin(unicodeHost: string): LatinReading {
   const reading: LatinReading = { text: "", changed: [], foreign: [] };
   for (const ch of unicodeHost.toLowerCase()) {
     const latin = confusableSkeleton(ch);
-    const unaccented = ch.normalize("NFD").replace(/\p{M}/gu, "");
-    const length = [...latin].length;
-    reading.changed.push(...Array<boolean>(length).fill(latin !== ch));
-    reading.foreign.push(...Array<boolean>(length).fill(latin !== unaccented));
+    reading.changed.push(...Array<boolean>(latin.length).fill(latin !== ch));
+    reading.foreign.push(...Array<boolean>(latin.length).fill(latin !== ch && !/\p{Script=Latin}/u.test(ch)));
     reading.text += latin;
   }
   return reading;
 }
 
-function swappedInside(text: string, swapped: boolean[], word: string): boolean {
+const isTokenEdge = (text: string, at: number) => at < 0 || at >= text.length || text[at] === "." || text[at] === "-";
+
+/** Whether `word` appears in `text` with one of its letters swapped; with `wholeToken`, only as a whole label or hyphen-separated part. */
+function swappedInside(text: string, swapped: boolean[], word: string, wholeToken = false): boolean {
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    if (wholeToken && !(isTokenEdge(text, at - 1) && isTokenEdge(text, at + word.length))) continue;
     if (swapped.slice(at, at + word.length).includes(true)) return true;
   }
   return false;
@@ -192,9 +194,10 @@ function swappedInside(text: string, swapped: boolean[], word: string): boolean 
 /**
  * The brand a non-ASCII hostname imitates once look-alike letters are read as
  * Latin (аpple.com → apple.com). A swapped letter must sit inside the brand's
- * name. An exact name may come from accented letters (gmaïl); a near miss
- * (аpp1e) needs a letter from another script, so ordinary accented names
- * (münchen.de, clöud-dienste.de) are left alone.
+ * name. Accented Latin letters only count when they spell the whole name as a
+ * label or hyphen-separated part (gmaïl.com), so ordinary words that contain a
+ * brand (Turkish içiciler) are left alone; a near miss (аpp1e) needs a letter
+ * from another script, so accented names (münchen.de, clöud-dienste.de) are too.
  */
 function homographBrand({ host, rd, facts }: UrlContext): Brand | undefined {
   if (!hasPunycode(host) || isKnownBrandDomain(rd)) return undefined;
@@ -203,7 +206,8 @@ function homographBrand({ host, rd, facts }: UrlContext): Brand | undefined {
   // A brand already spelled out in plain letters is reported by checkBrandMisuse.
   const plainBrands = brandsInHostname(host);
   const exact = brandsInHostname(reading.text).find(brand =>
-    !plainBrands.includes(brand) && brand.keywords.some(kw => swappedInside(reading.text, reading.changed, kw))
+    !plainBrands.includes(brand) &&
+    brand.keywords.some(kw => swappedInside(reading.text, reading.foreign, kw) || swappedInside(reading.text, reading.changed, kw, true))
   );
   if (exact) return exact;
   const suffix = facts.publicSuffix ? readAsLatin(hostnameToUnicode(facts.publicSuffix)).text : null;

@@ -35,4 +35,10 @@ describe("confusable skeletons", () => {
     expect(confusableSkeleton("日本語")).toBe("日本語");
     expect(confusableSkeleton("жизнь")).toBe("жизнь");
   });
+
+  it("leaves labels longer than DNS allows undecoded", () => {
+    const long = `xn--${"a".repeat(5000)}-${"b".repeat(5000)}`;
+    expect(decodePunycode(long.slice(4))).toBeNull();
+    expect(hostnameToUnicode(`${long}.com`)).toBe(`${long}.com`);
+  });
 });

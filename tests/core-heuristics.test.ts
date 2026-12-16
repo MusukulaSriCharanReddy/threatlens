@@ -203,6 +203,16 @@ describe("URL heuristics", () => {
     expect(ids(nested)).not.toContain("brand.lookalike_domain");
   });
 
+  it("lines up look-alike letters with characters outside the basic plane", () => {
+    expect(ids("https://😀😀-аpple.com/")).toContain("brand.homograph_domain");
+  });
+
+  it("only counts accented letters that spell a brand's whole name", () => {
+    expect(ids("https://içiciler.com.tr/")).not.toContain("brand.homograph_domain");
+    expect(ids("https://gmaïl.com/")).toContain("brand.homograph_domain");
+    expect(ids("https://ɡooɡle.com/")).toContain("brand.homograph_domain");
+  });
+
   it("flags IP hosts, userinfo tricks, punycode and odd ports", () => {
     expect(ids("http://45.13.12.1/login")).toContain("url.ip_host");
     expect(ids("https://google.com@evil.example")).toContain("url.userinfo");
