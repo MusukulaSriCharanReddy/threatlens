@@ -148,7 +148,12 @@ export const MESSAGE_RULES: Rule[] = [
 const URL_IN_TEXT = /\b(?:h(?:tt|xx)ps?(?:\[:\]|:)\/\/|www(?:\.|\[\.\]))[^\s<>"'`)]+[^\s<>"'`)\].,;:!?]/gi;
 // "(808) 555-0143" with the area code in brackets, three or more plain digit groups,
 // or two groups after a country code ("+91 98765 43210").
-const PHONE_IN_TEXT = /\+\d{1,3}[\s.-]?\d{4,5}[\s.-]?\d{5,6}\b|(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?\d{3,4}[\s.-]?\d{3,4}|\d{3,5}[\s.-]?\d{3,4}[\s.-]?\d{3,4})\b/g;
+// Groups may be split by a space, a dot or a hyphen, with or without spaces around it ("555 - 0143").
+const SEP = String.raw`(?:\s?[.-]\s?|\s)?`;
+const PHONE_IN_TEXT = new RegExp(
+  String.raw`\+\d{1,3}${SEP}\d{4,5}${SEP}\d{5,6}\b|(?:\+\d{1,3}${SEP})?(?:\(\d{2,4}\)${SEP}\d{3,4}${SEP}\d{3,4}|\d{3,5}${SEP}\d{3,4}${SEP}\d{3,4})\b`,
+  "g"
+);
 const EMAIL_IN_TEXT = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const CRYPTO_IN_TEXT = /\b(?:bc1[a-z0-9]{25,60}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33})\b/g;
 
@@ -220,7 +225,8 @@ export function analyzeText(text: string, category: "message" | "page" = "messag
   return combineMessageSignals(signals, category, text);
 }
 
-const AMOUNT = String.raw`(\$|€|£|₹|\b(usd|eur|gbp|inr|rs\.?))\s?\d`;
+// "$399.99", "USD 499" or "349.99 USD".
+const AMOUNT = String.raw`(?:(\$|€|£|₹|\b(usd|eur|gbp|inr|rs\.?))\s?\d|\d[\d,]*(\.\d{1,2})?\s?(usd|eur|gbp|inr)\b)`;
 
 /**
  * Notices of a charge or renewal. Every receipt says this, so it isn't a
@@ -237,7 +243,19 @@ const CHARGE_NOTICE = [
 
 // Asks whether the charge was really you. Plain "to cancel" is left out: real renewal notices say it too.
 // Apostrophes may be straight or curly (’), as phones and mail apps type them.
-const DISPUTE_PROMPT = /(\bdid ?n(o|['’])?t (authori[sz]e|make|place|recogni[sz]e|request|order)\b|\bnot (authori[sz]ed|recogni[sz]ed) by you\b|\b(this|it) (wasn['’]t|was not) you\b|\bnot you\?|\bto (dispute|reverse|claim a refund|get a refund|request a refund)\b)/gi;
+const DISPUTE_PROMPT = new RegExp(
+  [
+    String.raw`\bdid ?n(o|['’])?t (authori[sz]e|make|place|recogni[sz]e|request|order)\b`,
+    String.raw`\b(do ?n(o|['’])?t|don['’]t) recogni[sz]e\b`,
+    String.raw`\b(have ?n(o|['’])?t|haven['’]t|never) (authori[sz]ed|made|placed|requested|ordered)\b`,
+    String.raw`\bnot (authori[sz]ed|recogni[sz]ed) by you\b`,
+    String.raw`\b(this|it) (wasn['’]t|was not) you\b`,
+    String.raw`\bnot you\?`,
+    String.raw`\bto (dispute|reverse|claim a refund|get a refund|request a refund)\b`,
+    String.raw`\bto cancel\b.{0,40}\brefund\b`
+  ].join("|"),
+  "gi"
+);
 
 // A number given to call, as opposed to an order or reference number that happens to be long.
 const CALL_VERB = /\b(call|dial|phone|ring|contact|reach)\b/gi;

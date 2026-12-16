@@ -163,6 +163,17 @@ describe("message heuristics", () => {
     expect(quickScan(samples[0]).verdict).toBe("suspicious");
   });
 
+  it("catches other ways a fake charge asks to be disputed", () => {
+    for (const text of [
+      "Your order has been charged 349.99 USD. If you don't recognize this purchase, call 1-808-555-0143.",
+      "Your subscription was renewed and $299.99 has been charged. Haven't made this purchase? Call +1 808 555 - 0143.",
+      "Your Geek Squad plan has been auto-renewed for $389.00. To cancel and receive a full refund, dial 1-808-555-0188.",
+      "Your account was charged $499.00 for a MacBook. Didn't make this purchase? Call 1-888-555-0123 now."
+    ]) {
+      expect(analyzeMessage(text).signals.map(s => s.id), text).toContain("message.callback_phishing");
+    }
+  });
+
   it("treats a fraud alert that gives a number to call as callback phishing on purpose", () => {
     // Real banks send these too, but the safe advice is the same: call the number on your card, not the one in the message.
     const alert = "A payment of $500.00 was charged to your card at Walmart. If this wasn't you, call us at 1-800-555-0111.";
