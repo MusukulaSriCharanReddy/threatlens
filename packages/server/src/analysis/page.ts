@@ -24,7 +24,14 @@ export interface PageAnalysis {
 const MAX_TEXT = 20_000;
 const MAX_SCRIPT = 400_000;
 
-const EXECUTABLE_EXT = /\.(exe|msi|scr|bat|cmd|ps1|vbs|vbe|js|jse|hta|wsf|lnk|iso|img|vhd|apk|dmg|pkg|jar|appx|msix)(\?|#|$)/i;
+/** Files that run code or mount as a disk once opened. */
+const RUNNABLE_EXTENSIONS = ["exe", "msi", "scr", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "hta", "wsf", "lnk", "iso", "img", "vhd", "apk", "dmg", "pkg", "jar", "appx", "msix"];
+/** What smuggled payloads usually are: programs, disk images and archives. */
+const PAYLOAD_EXTENSIONS = [...RUNNABLE_EXTENSIONS, "vhdx", "zip", "rar", "7z", "one"];
+/** Payload names worth raising when a page builds the file itself. `.js` is left out: scripts name their own files all the time. */
+const SMUGGLED_EXTENSIONS = PAYLOAD_EXTENSIONS.filter(e => e !== "js");
+
+const EXECUTABLE_EXT = new RegExp(`\\.(${RUNNABLE_EXTENSIONS.join("|")})(\\?|#|$)`, "i");
 
 /** Known places phishing kits post stolen data to. */
 const EXFIL_ENDPOINTS: Array<{ pattern: RegExp; name: string; severity: Signal["severity"] }> = [
@@ -242,6 +249,49 @@ function antiAnalysisSignal(scripts: string): Signal | null {
   });
 }
 
+/** A quoted payload file name. */
+const RISKY_FILE_NAME = new RegExp(`["'\`]([^"'\`\\s/\\\\]{1,100}\\.(?:${SMUGGLED_EXTENSIONS.join("|")}))["'\`]`, "i");
+const DOWNLOAD_TRIGGER = /\.download\s*=|setAttribute\s*\(\s*["']download["']|msSaveOrOpenBlob|msSaveBlob/g;
+/** A file carried inside the script: a long base64 string or a long array of byte values. */
+const EMBEDDED_PAYLOAD = /["'`][A-Za-z0-9+/=]{2000,}["'`]|\[\s*(?:\d{1,3}\s*,\s*){500}/;
+/** The same, kept in a data block (`<script type="text/plain">`) for the code to read. */
+const DATA_BLOCK_PAYLOAD = /[A-Za-z0-9+/=]{2000,}/;
+/** Turning text or numbers back into bytes. */
+const DECODES_BYTES = /\batob\s*\(|\.charCodeAt\s*\(|fromCharCode\s*\(|Uint8Array(?:\.from)?\s*\(/;
+
+/**
+ * The risky file name given to a download. It is looked for next to the code that
+ * triggers the download first, then anywhere in the code (names are often set far away).
+ */
+function smuggledFileName(code: string): string | undefined {
+  const triggers = [...code.matchAll(DOWNLOAD_TRIGGER)].slice(0, 50);
+  if (!triggers.length) return undefined;
+  for (const trigger of triggers) {
+    const near = code.slice(Math.max(0, trigger.index - 600), trigger.index + 600);
+    const name = near.match(RISKY_FILE_NAME)?.[1];
+    if (name) return name;
+  }
+  return code.match(RISKY_FILE_NAME)?.[1];
+}
+
+/**
+ * HTML smuggling: the page carries a file inside itself, decodes it and hands it
+ * to the browser as a download, so no file ever crosses the network for gateways to scan.
+ */
+function smugglingSignal({ code, data }: PageScripts): Signal | null {
+  const buildsFile = /new\s+Blob\s*\(/.test(code) && /URL\.createObjectURL|msSaveOrOpenBlob|msSaveBlob/.test(code);
+  if (!buildsFile || !DECODES_BYTES.test(code)) return null;
+  if (!EMBEDDED_PAYLOAD.test(code) && !DATA_BLOCK_PAYLOAD.test(data)) return null;
+  const name = smuggledFileName(code);
+  if (!name) return null;
+  return sig({
+    id: "page.html_smuggling", category: "page", severity: "high",
+    title: "Page builds a file and downloads it to you",
+    detail: "Scripts decode a file hidden inside the page and save it to your device, so email and web filters never see a download. This is called HTML smuggling and is a common way to deliver malware.",
+    evidence: [`file name: ${clip(name, 100)}`]
+  });
+}
+
 function notificationLureSignal(scripts: string, pageText: string): Signal | null {
   if (!/Notification\.requestPermission/.test(scripts) || !/(click|press|tap)\s+["“]?allow/i.test(pageText)) return null;
   return sig({
@@ -251,14 +301,28 @@ function notificationLureSignal(scripts: string, pageText: string): Signal | nul
   });
 }
 
-function scriptSignals(scripts: string, pageText: string): Signal[] {
-  if (!scripts.trim()) return [];
+/** Inline page code: runnable scripts and event handlers, then the contents of non-script blocks. */
+interface PageScripts {
+  code: string;
+  /** Text or template blocks (`<script type="text/plain">`), where a payload can wait for the code to read it. */
+  data: string;
+  /** JSON blocks. Sites keep images and state here, so they're never taken for a payload. */
+  json: string;
+}
+
+/** Code and data blocks together, as the other script checks have always read them. */
+const allScripts = (scripts: PageScripts) => `${scripts.code}\n${scripts.data}\n${scripts.json}`;
+
+function scriptSignals(scripts: PageScripts, pageText: string): Signal[] {
+  const all = allScripts(scripts);
+  if (!all.trim()) return [];
   return [
-    clickfixSignal(scripts, pageText),
-    exfiltrationSignal(scripts),
-    obfuscationSignal(scripts),
-    antiAnalysisSignal(scripts),
-    notificationLureSignal(scripts, pageText)
+    clickfixSignal(all, pageText),
+    exfiltrationSignal(all),
+    obfuscationSignal(all),
+    antiAnalysisSignal(all),
+    notificationLureSignal(all, pageText),
+    smugglingSignal(scripts)
   ].filter((x): x is Signal => x !== null);
 }
 
@@ -268,10 +332,12 @@ function scriptSignals(scripts: string, pageText: string): Signal[] {
 
 interface PageDoc {
   title: string | null;
-  scripts: string;
+  scripts: PageScripts;
   metaRefresh: string | undefined;
   hiddenFrameSrcs: string[];
   links: string[];
+  /** `<a download>` links whose file is embedded in the page itself (data: URIs). */
+  embeddedDownloads: EmbeddedDownload[];
   forms: FormSummary[];
   formTargets: FormTarget[];
   hasPasswordInput: boolean;
@@ -279,16 +345,34 @@ interface PageDoc {
   text: string;
 }
 
-function inlineScripts(root: HTMLElement): string {
-  let scripts = "";
+interface EmbeddedDownload {
+  name: string;
+  type: string;
+  /** What the first bytes show the file to be, when they show a program or archive. */
+  sniffed: string | undefined;
+}
+
+const RUNS_AS_SCRIPT = /^(?:|text\/javascript|application\/javascript|module|text\/ecmascript|application\/ecmascript|text\/jscript)$/i;
+
+function blockKind(type: string): keyof PageScripts {
+  if (RUNS_AS_SCRIPT.test(type)) return "code";
+  return /json/i.test(type) ? "json" : "data";
+}
+
+function inlineScripts(root: HTMLElement): PageScripts {
+  const blocks = { code: "", data: "", json: "" };
+  let size = 0;
   for (const s of root.querySelectorAll("script")) {
-    if (scripts.length > MAX_SCRIPT) break;
-    if (!s.getAttribute("src")) scripts += `\n${s.rawText}`;
+    if (size > MAX_SCRIPT) break;
+    if (s.getAttribute("src")) continue;
+    const type = (s.getAttribute("type") ?? "").trim();
+    blocks[blockKind(type)] += `\n${s.rawText}`;
+    size += s.rawText.length;
   }
   const handlers = root.querySelectorAll("[onclick],[onload],[oncontextmenu],[onkeydown],[onsubmit]")
     .map(el => Object.entries(el.attributes).filter(([k]) => k.startsWith("on")).map(([, v]) => v).join(";"))
     .join("\n");
-  return `${scripts}\n${handlers}`;
+  return { ...blocks, code: `${blocks.code}\n${handlers}` };
 }
 
 function metaRefreshOf(root: HTMLElement): string | undefined {
@@ -316,6 +400,29 @@ function formTargetsOf(root: HTMLElement, pageUrl: URL): FormTarget[] {
   });
 }
 
+/** Base64 openings of programs and archives: MZ (Windows program), PK (zip), Rar!, 7z. */
+const FILE_SIGNATURES: Array<[RegExp, string]> = [
+  [/^TV[o-r]/, "a Windows program"],
+  [/^UEsDB/, "a zip archive"],
+  [/^UmFyIR/, "a RAR archive"],
+  [/^N3q8ryc/, "a 7z archive"]
+];
+
+function sniffDataUri(href: string): string | undefined {
+  const comma = href.indexOf(",");
+  if (comma === -1 || !/;base64$/i.test(href.slice(0, comma))) return undefined;
+  const head = href.slice(comma + 1, comma + 17).trim();
+  return FILE_SIGNATURES.find(([re]) => re.test(head))?.[1];
+}
+
+function embeddedDownloadsOf(root: HTMLElement): EmbeddedDownload[] {
+  return root.querySelectorAll("a[download]")
+    .map(a => ({ name: (a.getAttribute("download") ?? "").trim(), href: (a.getAttribute("href") ?? "").trim() }))
+    .filter(a => /^data:/i.test(a.href))
+    .slice(0, 10)
+    .map(a => ({ name: a.name, type: a.href.slice(5).split(/[;,]/)[0].toLowerCase(), sniffed: sniffDataUri(a.href) }));
+}
+
 function visibleText(root: HTMLElement): string {
   for (const el of root.querySelectorAll("script, style, noscript, template, svg")) el.remove();
   return (root.querySelector("body") ?? root).structuredText
@@ -331,6 +438,7 @@ function extractDocument(html: string, pageUrl: URL): PageDoc {
     metaRefresh: metaRefreshOf(root),
     hiddenFrameSrcs: root.querySelectorAll("iframe").filter(isHidden).map(f => f.getAttribute("src") ?? ""),
     links: root.querySelectorAll("a[href]").map(a => a.getAttribute("href") ?? "").slice(0, 2000),
+    embeddedDownloads: embeddedDownloadsOf(root),
     forms,
     formTargets: formTargetsOf(root, pageUrl),
     hasPasswordInput: root.querySelectorAll('input[type="password" i]').length > 0 || forms.some(f => f.hasPassword),
@@ -455,7 +563,7 @@ const metaRefreshCheck: PageCheck = ctx => {
 const JS_REDIRECT = /(?:window\.|document\.|top\.)?location(?:\.href)?\s*(?:=|\.replace\(|\.assign\()\s*["'`](https?:\/\/[^"'`\s]{4,300})/i;
 
 const scriptRedirectCheck: PageCheck = ctx => {
-  const target = offsiteTarget(ctx.doc.scripts.match(JS_REDIRECT)?.[1], ctx);
+  const target = offsiteTarget(allScripts(ctx.doc.scripts).match(JS_REDIRECT)?.[1], ctx);
   if (!target) return null;
   return sig({
     id: "redirect.script_redirect", category: "redirect", severity: "low",
@@ -490,6 +598,31 @@ const executableLinkCheck: PageCheck = ({ doc }) => {
   });
 };
 
+const RISKY_EMBEDDED_NAME = new RegExp(`\\.(?:${SMUGGLED_EXTENSIONS.join("|")})$`, "i");
+const RISKY_EMBEDDED_TYPE = /^application\/(?:x-msdownload|x-msdos-program|zip|x-zip-compressed|x-iso9660-image|x-rar-compressed|x-7z-compressed|vnd\.microsoft\.portable-executable)$/i;
+
+/**
+ * A data: URI download that is a program, disk image or archive, going by its name, its type or its first bytes.
+ * A generic binary type (octet-stream) only counts with no name or a risky one.
+ */
+function riskyEmbedded(d: EmbeddedDownload): boolean {
+  if (d.sniffed || RISKY_EMBEDDED_NAME.test(d.name) || RISKY_EMBEDDED_TYPE.test(d.type)) return true;
+  return d.type === "application/octet-stream" && !d.name;
+}
+
+const embeddedDownloadCheck: PageCheck = ({ doc }) => {
+  const risky = doc.embeddedDownloads
+    .filter(riskyEmbedded)
+    .map(d => [d.name, d.type, d.sniffed && `starts like ${d.sniffed}`].filter(Boolean).join(", "));
+  if (!risky.length) return null;
+  return sig({
+    id: "page.html_smuggling", category: "page", severity: "high",
+    title: "Page carries a file inside its own code",
+    detail: "A download link holds an entire program or archive inside the page (a data: link), so email and web filters never see a file being downloaded. This is a form of HTML smuggling used to deliver malware.",
+    evidence: risky.slice(0, 3).map(name => `file: ${clip(name, 100)}`)
+  });
+};
+
 /** Message rules applied to page text: only the cues that are meaningful on a web page. */
 const PAGE_TEXT_RULES = new Set(["page.text_clickfix", "page.text_scareware", "page.text_otp_sharing", "page.coercive_request"]);
 
@@ -499,7 +632,8 @@ const scriptCheck: PageCheck = ({ doc }) => scriptSignals(doc.scripts, doc.text)
 
 const PAGE_CHECKS: PageCheck[] = [
   brandCheck, passwordChecks, formDropCheck, mailtoPasswordCheck, cardCheck,
-  metaRefreshCheck, scriptRedirectCheck, hiddenFrameCheck, executableLinkCheck, scriptCheck, textCheck
+  metaRefreshCheck, scriptRedirectCheck, hiddenFrameCheck, executableLinkCheck, embeddedDownloadCheck,
+  scriptCheck, textCheck
 ];
 
 function isBotChallengePage(html: string): boolean {
