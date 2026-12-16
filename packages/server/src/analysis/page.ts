@@ -138,6 +138,64 @@ function exfiltrationSignal(scripts: string): Signal | null {
   return null;
 }
 
+/** Where a form can send what is typed into it: its action, and any submit button's own formaction. */
+interface FormTarget {
+  actions: string[];
+  /** The form takes a password or card details. */
+  sensitive: boolean;
+}
+
+type DropPoint = (typeof EXFIL_ENDPOINTS)[number];
+
+/**
+ * The drop point an address submits to, rather than the site's own server.
+ * Form relays also power ordinary contact forms, so those only count when the form takes a password or card.
+ */
+function dropPointOf(action: string, sensitive: boolean): DropPoint | undefined {
+  const target = actionHostAndPath(action);
+  if (!target) return undefined;
+  const ep = EXFIL_ENDPOINTS.find(e => {
+    const m = e.pattern.exec(target);
+    // The endpoint must be the host itself (or a subdomain), not a look-alike or a query parameter.
+    return m !== null && (m.index === 0 || target[m.index - 1] === ".");
+  });
+  return ep && (ep.severity !== "medium" || sensitive) ? ep : undefined;
+}
+
+function actionHostAndPath(action: string | null): string | null {
+  if (!action) return null;
+  try {
+    const url = new URL(action);
+    return /^https?:$/.test(url.protocol) ? `${url.hostname}${url.pathname}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bot and webhook drop points are worst when the form takes a password or card; a feedback form is one step lower. */
+const ONE_STEP_LOWER: Partial<Record<Signal["severity"], Signal["severity"]>> = { critical: "high", high: "medium" };
+const SEVERITY_RANK: Record<Signal["severity"], number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+
+/** The most serious form drop point on the page. */
+function formExfiltrationSignal(forms: FormTarget[]): Signal | null {
+  let worst: { ep: DropPoint; action: string; severity: Signal["severity"] } | undefined;
+  for (const form of forms) {
+    for (const action of form.actions) {
+      const ep = dropPointOf(action, form.sensitive);
+      if (!ep) continue;
+      const severity = form.sensitive ? ep.severity : ONE_STEP_LOWER[ep.severity] ?? ep.severity;
+      if (!worst || SEVERITY_RANK[severity] > SEVERITY_RANK[worst.severity]) worst = { ep, action, severity };
+    }
+  }
+  if (!worst) return null;
+  return sig({
+    id: "page.exfiltration_endpoint", category: "page", severity: worst.severity,
+    title: `Form sends what you type to ${worst.ep.name}`,
+    detail: `The form submits straight to ${worst.ep.name} instead of the site's own server. Phishing kits use this to deliver stolen credentials to the attacker.`,
+    evidence: [clip(worst.action, 80)]
+  });
+}
+
 const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
 
 function obfuscationSignal(scripts: string): Signal | null {
@@ -215,6 +273,7 @@ interface PageDoc {
   hiddenFrameSrcs: string[];
   links: string[];
   forms: FormSummary[];
+  formTargets: FormTarget[];
   hasPasswordInput: boolean;
   cardInput: boolean;
   text: string;
@@ -244,6 +303,19 @@ function hasCardInput(root: HTMLElement): boolean {
   );
 }
 
+function formTargetsOf(root: HTMLElement, pageUrl: URL): FormTarget[] {
+  return root.querySelectorAll("form").slice(0, 25).map(form => {
+    const overrides = form.querySelectorAll("[formaction]")
+      .map(el => resolve((el.getAttribute("formaction") ?? "").trim(), pageUrl))
+      .filter((u): u is URL => u !== null);
+    const action = formAction(form, pageUrl);
+    return {
+      actions: [...(action ? [action] : []), ...overrides].map(u => u.href).slice(0, 10),
+      sensitive: form.querySelectorAll('input[type="password" i]').length > 0 || hasCardInput(form)
+    };
+  });
+}
+
 function visibleText(root: HTMLElement): string {
   for (const el of root.querySelectorAll("script, style, noscript, template, svg")) el.remove();
   return (root.querySelector("body") ?? root).structuredText
@@ -260,6 +332,7 @@ function extractDocument(html: string, pageUrl: URL): PageDoc {
     hiddenFrameSrcs: root.querySelectorAll("iframe").filter(isHidden).map(f => f.getAttribute("src") ?? ""),
     links: root.querySelectorAll("a[href]").map(a => a.getAttribute("href") ?? "").slice(0, 2000),
     forms,
+    formTargets: formTargetsOf(root, pageUrl),
     hasPasswordInput: root.querySelectorAll('input[type="password" i]').length > 0 || forms.some(f => f.hasPassword),
     cardInput: hasCardInput(root)
   };
@@ -339,6 +412,8 @@ const passwordChecks: PageCheck = ({ doc, pageUrl, untrustedHost }) => {
   return out;
 };
 
+const formDropCheck: PageCheck = ({ doc }) => formExfiltrationSignal(doc.formTargets);
+
 const cardCheck: PageCheck = ({ doc, pageDomain, untrustedHost, claimedBrands }) => {
   if (!doc.cardInput || isKnownBrandDomain(pageDomain)) return null;
   return sig({
@@ -412,7 +487,7 @@ const textCheck: PageCheck = ({ doc }) => analyzeText(doc.text.slice(0, 8000), "
 const scriptCheck: PageCheck = ({ doc }) => scriptSignals(doc.scripts, doc.text);
 
 const PAGE_CHECKS: PageCheck[] = [
-  brandCheck, passwordChecks, cardCheck, metaRefreshCheck, scriptRedirectCheck,
+  brandCheck, passwordChecks, formDropCheck, cardCheck, metaRefreshCheck, scriptRedirectCheck,
   hiddenFrameCheck, executableLinkCheck, scriptCheck, textCheck
 ];
 
