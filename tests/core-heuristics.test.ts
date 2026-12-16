@@ -181,6 +181,14 @@ describe("message heuristics", () => {
     expect(quickScan(samples[0]).verdict).toBe("suspicious");
   });
 
+  it("stays fast on long runs of digits", () => {
+    for (const text of ["1".repeat(20000), "1,".repeat(10000), `Not you? ${"9".repeat(20000)} USD`]) {
+      const started = performance.now();
+      analyzeText(text, "message");
+      expect(performance.now() - started).toBeLessThan(250);
+    }
+  });
+
   it("catches other ways a fake charge asks to be disputed", () => {
     for (const text of [
       "Your order has been charged 349.99 USD. If you don't recognize this purchase, call 1-808-555-0143.",

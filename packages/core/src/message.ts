@@ -226,7 +226,7 @@ export function analyzeText(text: string, category: "message" | "page" = "messag
 }
 
 // "$399.99", "USD 499" or "349.99 USD".
-const AMOUNT = String.raw`(?:(\$|€|£|₹|\b(usd|eur|gbp|inr|rs\.?))\s?\d|\d[\d,]*(\.\d{1,2})?\s?(usd|eur|gbp|inr)\b)`;
+const AMOUNT = String.raw`(?:(\$|€|£|₹|\b(usd|eur|gbp|inr|rs\.?))\s?\d|(?<![\d,.])\d[\d,]{0,15}(\.\d{1,2})?\s?(usd|eur|gbp|inr)\b)`;
 
 /**
  * Notices of a charge or renewal. Every receipt says this, so it isn't a
@@ -320,6 +320,7 @@ function numbersToCall(text: string): string[] {
  * link to check, the scam happens on the call (remote access, refund fraud).
  */
 function callbackSignal(text: string): Signal | null {
+  if (!new RegExp(DISPUTE_PROMPT).test(text)) return null;
   const charge = CHARGE_NOTICE.map(p => p.exec(text)).find(m => m !== null);
   if (!charge) return null;
   const phones = numbersToCall(text);
