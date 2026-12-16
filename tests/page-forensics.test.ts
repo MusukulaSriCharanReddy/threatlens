@@ -182,6 +182,39 @@ describe("analyzePage", () => {
     expect(ids(`<a download="report.csv" href="data:text/csv;charset=utf-8,a%2Cb">CSV</a><a download="logo.png" href="data:image/png;base64,iVBORw0KGgo=">Logo</a>`)).toEqual([]);
   });
 
+  it("flags a brand's real icon hotlinked onto another site", () => {
+    for (const rel of ["icon", "shortcut icon", "apple-touch-icon", "apple-touch-icon-precomposed"]) {
+      const page = analyzePage(`<head><link rel="${rel}" href="https://www.paypalobjects.com/webstatic/icon/pp32.png"></head>`, new URL("https://account-check.example/"));
+      const icon = page.signals.find(s => s.id === "brand.borrowed_icon");
+      expect(icon?.title, rel).toBe("Uses PayPal's icon, loaded from PayPal");
+      expect(icon?.evidence).toEqual(["https://www.paypalobjects.com/webstatic/icon/pp32.png"]);
+      expect(icon?.severity).toBe("low");
+    }
+    const withPassword = analyzePage(`<head><link rel="icon" href="https://www.paypalobjects.com/webstatic/icon/pp32.png"></head><form><input type="password"></form>`, new URL("https://account-check.example/"));
+    expect(withPassword.signals.find(s => s.id === "brand.borrowed_icon")?.severity).toBe("medium");
+  });
+
+  it("does not flag icons the site is entitled to or that come from shared hosting", () => {
+    const head = (href: string) => `<head><link rel="icon" href="${href}"><link rel="stylesheet" href="https://www.paypalobjects.com/x.css"></head>`;
+    expect(ids(head("https://www.paypalobjects.com/webstatic/icon/pp32.png"), "https://www.paypal.com/signin")).toEqual([]);
+    expect(ids(head("/favicon.ico"), "https://bakery.example/")).toEqual([]);
+    expect(ids(head("https://my-bucket.s3.amazonaws.com/favicon.png"), "https://bakery.example/")).toEqual([]);
+    expect(ids(head("https://bakery.github.io/icon.png"), "https://bakery.example/")).toEqual([]);
+    expect(ids(head("https://www.google.com/s2/favicons?domain=bakery.example"), "https://bakery.example/")).toEqual([]);
+    for (const href of [
+      "https://github.com/octocat.png",
+      "https://is1-ssl.mzstatic.com/image/thumb/Purple/AppIcon.png",
+      "https://drive.google.com/uc?id=abc",
+      "https://www.dropbox.com/s/abc/icon.png?raw=1",
+      "https://media.licdn.com/dms/image/photo.jpg",
+      "https://contoso.sharepoint.com/sites/team/SiteAssets/logo.png",
+      "https://onedrive.live.com/embed?resid=abc"
+    ]) {
+      expect(ids(head(href), "https://bakery.example/"), href).toEqual([]);
+    }
+    expect(ids(head("data:image/png;base64,iVBORw0KGgo="), "https://bakery.example/")).toEqual([]);
+  });
+
   it("detects cross-domain meta refresh, hidden iframes and executable links", () => {
     const got = ids(`<meta http-equiv="refresh" content="0;url=https://next-hop.example/">
       <iframe src="https://ads.example/x" width="0" height="0"></iframe><a href="/update/Chrome_Update.exe">Update</a>`);

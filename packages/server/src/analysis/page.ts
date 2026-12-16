@@ -338,6 +338,8 @@ interface PageDoc {
   links: string[];
   /** `<a download>` links whose file is embedded in the page itself (data: URIs). */
   embeddedDownloads: EmbeddedDownload[];
+  /** href of every `<link rel="icon">`-style tag (browser tab and home-screen icons). */
+  iconHrefs: string[];
   forms: FormSummary[];
   formTargets: FormTarget[];
   hasPasswordInput: boolean;
@@ -423,6 +425,13 @@ function embeddedDownloadsOf(root: HTMLElement): EmbeddedDownload[] {
     .map(a => ({ name: a.name, type: a.href.slice(5).split(/[;,]/)[0].toLowerCase(), sniffed: sniffDataUri(a.href) }));
 }
 
+function iconHrefsOf(root: HTMLElement): string[] {
+  return root.querySelectorAll("link[rel][href]")
+    .filter(l => (l.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).some(r => r === "icon" || /-icon(-precomposed)?$/.test(r)))
+    .map(l => l.getAttribute("href") ?? "")
+    .slice(0, 10);
+}
+
 function visibleText(root: HTMLElement): string {
   for (const el of root.querySelectorAll("script, style, noscript, template, svg")) el.remove();
   return (root.querySelector("body") ?? root).structuredText
@@ -439,6 +448,7 @@ function extractDocument(html: string, pageUrl: URL): PageDoc {
     hiddenFrameSrcs: root.querySelectorAll("iframe").filter(isHidden).map(f => f.getAttribute("src") ?? ""),
     links: root.querySelectorAll("a[href]").map(a => a.getAttribute("href") ?? "").slice(0, 2000),
     embeddedDownloads: embeddedDownloadsOf(root),
+    iconHrefs: iconHrefsOf(root),
     forms,
     formTargets: formTargetsOf(root, pageUrl),
     hasPasswordInput: root.querySelectorAll('input[type="password" i]').length > 0 || forms.some(f => f.hasPassword),
@@ -623,6 +633,51 @@ const embeddedDownloadCheck: PageCheck = ({ doc }) => {
   });
 };
 
+/**
+ * Brand domains that also serve other people's files (S3, Azure storage, Google's
+ * favicon service…). An icon from these says nothing about the brand.
+ */
+const CUSTOMER_CONTENT_DOMAINS = [
+  "amazonaws.com", "windows.net", "googleusercontent.com", "githubusercontent.com", "github.io", "dropboxusercontent.com",
+  "mzstatic.com", "licdn.com", "sharepoint.com"
+];
+
+/** Paths on brand hosts that serve people's own files or avatars (drive.google.com/uc, dropbox.com/s/, github.com/<user>.png). */
+const CUSTOMER_CONTENT_PATHS: Array<{ host: RegExp; path: RegExp }> = [
+  { host: /^(drive|docs)\.google\.com$/, path: /./ },
+  { host: /^(www\.)?dropbox\.com$/, path: /^\/(s|scl)\// },
+  { host: /^(www\.)?github\.com$/, path: /^\/[^/]+\.png$/i },
+  { host: /^onedrive\.live\.com$/, path: /./ }
+];
+
+/** Matches the domain itself and anything under it (private suffixes make `bucket.s3.amazonaws.com` its own domain). */
+const isCustomerContent = (domain: string) => CUSTOMER_CONTENT_DOMAINS.some(d => domain === d || domain.endsWith(`.${d}`));
+const FAVICON_SERVICE = /^\/s2\/favicons|^\/faviconV2/i;
+
+/** The brand whose own server an icon is hotlinked from, when the page isn't on that brand's domain. */
+function iconBrand(href: string, ctx: PageContext): { brand: Brand; icon: URL } | null {
+  const icon = resolve(href, ctx.pageUrl);
+  if (!icon || !/^https?:$/.test(icon.protocol) || FAVICON_SERVICE.test(icon.pathname)) return null;
+  const iconDomain = registrableDomainOf(icon.hostname);
+  if (!iconDomain || isCustomerContent(iconDomain)) return null;
+  if (CUSTOMER_CONTENT_PATHS.some(c => c.host.test(icon.hostname) && c.path.test(icon.pathname))) return null;
+  const brand = isKnownBrandDomain(iconDomain);
+  return brand && !isBrandDomain(brand, ctx.pageDomain) ? { brand, icon } : null;
+}
+
+const borrowedIconCheck: PageCheck = ctx => {
+  const found = ctx.doc.iconHrefs.map(href => iconBrand(href, ctx)).find(x => x !== null);
+  if (!found) return null;
+  // Plenty of real sites reuse a big brand's icon; it matters when the page also asks for secrets or claims to be that brand.
+  const posing = ctx.doc.hasPasswordInput || ctx.doc.cardInput || ctx.claimedBrands.includes(found.brand);
+  return sig({
+    id: "brand.borrowed_icon", category: "brand", severity: posing ? "medium" : "low",
+    title: `Uses ${found.brand.name}'s icon, loaded from ${found.brand.name}`,
+    detail: `The page's browser-tab icon is loaded straight from ${found.brand.name}'s servers, but the site is ${ctx.pageDomain ?? ctx.host}. Phishing kits hotlink a brand's real icon so the tab looks genuine.`,
+    evidence: [clip(found.icon.href, 120)]
+  });
+};
+
 /** Message rules applied to page text: only the cues that are meaningful on a web page. */
 const PAGE_TEXT_RULES = new Set(["page.text_clickfix", "page.text_scareware", "page.text_otp_sharing", "page.coercive_request"]);
 
@@ -631,7 +686,7 @@ const textCheck: PageCheck = ({ doc }) => analyzeText(doc.text.slice(0, 8000), "
 const scriptCheck: PageCheck = ({ doc }) => scriptSignals(doc.scripts, doc.text);
 
 const PAGE_CHECKS: PageCheck[] = [
-  brandCheck, passwordChecks, formDropCheck, mailtoPasswordCheck, cardCheck,
+  brandCheck, borrowedIconCheck, passwordChecks, formDropCheck, mailtoPasswordCheck, cardCheck,
   metaRefreshCheck, scriptRedirectCheck, hiddenFrameCheck, executableLinkCheck, embeddedDownloadCheck,
   scriptCheck, textCheck
 ];
