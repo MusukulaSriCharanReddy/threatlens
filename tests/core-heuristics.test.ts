@@ -127,6 +127,7 @@ describe("message heuristics", () => {
   it("does not escalate a QR sign-in shown on a page", () => {
     const ids = analyzeText("Scan this QR code to log in with your banking app. The QR code expires in 60 seconds.", "page").map(s => s.id);
     expect(ids).not.toContain("page.coercive_request");
+    expect(ids).not.toContain("page.callback_phishing");
   });
 
   it("does not flag everyday mentions of QR codes", () => {
@@ -141,6 +142,48 @@ describe("message heuristics", () => {
     const ticket = analyzeMessage("Your QR code ticket expires in 24 hours. Show it at the front desk to sign in.").signals.map(s => s.id);
     expect(ticket).not.toContain("message.qr_lure");
     expect(ticket).not.toContain("message.coercive_request");
+  });
+
+  it("flags callback phishing: a fake charge with a number to call", () => {
+    const samples = [
+      "Your Norton 360 subscription has been auto-renewed and $399.99 has been charged to your account. If you did not authorize this, call our billing team at +1 (808) 555-0143 to cancel.",
+      "Order #88213 confirmed. You have been charged USD 499.00 for an iPhone 16. Didn't make this purchase? Call 1-888-555-0123 to get a refund.",
+      "Thank you for your purchase of McAfee Total Protection. Amount: $399.99. Not you? Call +1 808 555 0177.",
+      "You sent $749.00 to Bitcoin Store. Not you? Call 1-808-555-0190 right away.",
+      "Your Amazon Prime has been renewed for £79.00. If you did not authorise this call 0800 555 0134 today.",
+      "Your Norton 360 plan was charged $299.99 today. If you didn’t authorize this, call +1 (808) 555-0143.",
+      "Your PayPal account has been charged ₹18,999. If this wasn't you, contact our helpline at +91 98765 43210."
+    ];
+    for (const text of samples) {
+      const { signals } = analyzeMessage(text);
+      expect(signals.map(s => s.id), text).toContain("message.callback_phishing");
+      expect(signals.find(s => s.id === "message.callback_phishing")?.severity).toBe("high");
+    }
+    expect(quickScan(samples[0]).verdict).toBe("suspicious");
+  });
+
+  it("treats a fraud alert that gives a number to call as callback phishing on purpose", () => {
+    // Real banks send these too, but the safe advice is the same: call the number on your card, not the one in the message.
+    const alert = "A payment of $500.00 was charged to your card at Walmart. If this wasn't you, call us at 1-800-555-0111.";
+    expect(analyzeMessage(alert).signals.map(s => s.id)).toContain("message.callback_phishing");
+  });
+
+  it("leaves real receipts and support numbers alone", () => {
+    const texts = [
+      "Your Spotify Premium subscription has renewed. We charged $10.99 to your Visa ending 4242. Manage your plan in your account settings.",
+      "Thanks for your order! It has been processed and will ship soon. Questions? Call us at 1-800-555-0100.",
+      "Your order #112-3456789-1234567 was charged $49.99. If you didn't place this order, visit Your Orders to cancel it.",
+      "Your Netflix membership has been renewed and you were charged $15.49. To cancel, visit netflix.com/cancel. Call 1-866-555-0172 with questions.",
+      "Your Creative Cloud plan will be charged $54.99 on May 3. To cancel, sign in to your account. Transaction ID 4829104822.",
+      "Your invoice has been processed. Reference 3048 2210 9934. To stop automatic payments, update your settings.",
+      "Your membership renewed today. To cancel please contact the front desk on 020 7946 0958.",
+      "Your order #112-3456789-1234567 was charged $49.99. If you didn't place this order, visit Your Orders to cancel it. We're always happy to help with anything else about your account or your recent orders. Need help? Call 1-888-555-0123."
+    ];
+    for (const text of texts) {
+      const ids = analyzeMessage(text).signals.map(s => s.id);
+      expect(ids, text).not.toContain("message.callback_phishing");
+      expect(quickScan(text).verdict, text).toBe("low_risk");
+    }
   });
 
   it("extracts phones, emails and crypto addresses", () => {

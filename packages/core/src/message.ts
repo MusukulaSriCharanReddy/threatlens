@@ -217,7 +217,60 @@ export function analyzeText(text: string, category: "message" | "page" = "messag
       }
     }
   }
-  return combineMessageSignals(signals, category);
+  return combineMessageSignals(signals, category, text);
+}
+
+const AMOUNT = String.raw`(\$|€|£|₹|\b(usd|eur|gbp|inr|rs\.?))\s?\d`;
+
+/**
+ * Notices of a charge or renewal. Every receipt says this, so it isn't a
+ * finding of its own; it only sets up the callback check below.
+ */
+const CHARGE_NOTICE = [
+  /\b(subscription|membership|plan|order|invoice|purchase)\b.{0,80}\b(auto[- ]?renewed|renewed|(has been|was|will be) (charged|debited|deducted|billed|processed))\b/i,
+  new RegExp(String.raw`\b(have been|has been|were|was|will be) (charged|debited|billed)\b.{0,40}${AMOUNT}`, "i"),
+  new RegExp(String.raw`${AMOUNT}.{0,40}\b(has been|have been|were|was) (charged|debited|billed|deducted)\b`, "i"),
+  new RegExp(String.raw`\b(renews|renewed|renewing)\b.{0,40}\bfor\s${AMOUNT}`, "i"),
+  new RegExp(String.raw`\b(purchase|order|payment) of\b.{0,80}\b(amount|total)\b\W{0,3}${AMOUNT}`, "i"),
+  new RegExp(String.raw`\byou (sent|paid|transferred) ${AMOUNT}`, "i")
+];
+
+// Asks whether the charge was really you. Plain "to cancel" is left out: real renewal notices say it too.
+// Apostrophes may be straight or curly (’), as phones and mail apps type them.
+const DISPUTE_PROMPT = /(\bdid ?n(o|['’])?t (authori[sz]e|make|place|recogni[sz]e|request|order)\b|\bnot (authori[sz]ed|recogni[sz]ed) by you\b|\b(this|it) (wasn['’]t|was not) you\b|\bnot you\?|\bto (dispute|reverse|claim a refund|get a refund|request a refund)\b)/gi;
+
+// A number given to call, as opposed to an order or reference number that happens to be long.
+const CALL_VERB = /\b(call|dial|phone|ring|contact|reach)\b/gi;
+
+/** Numbers offered to call shortly after a "wasn't you?" prompt, not a help line further down a real receipt. */
+function numbersToCall(text: string): string[] {
+  const numbers: string[] = [];
+  for (const prompt of [...text.matchAll(DISPUTE_PROMPT)].slice(0, 5)) {
+    const window = text.slice(Math.max(0, prompt.index - 120), prompt.index + prompt[0].length + 160);
+    for (const verb of window.matchAll(CALL_VERB)) {
+      numbers.push(...phoneNumbersIn(window.slice(verb.index, verb.index + 100)).slice(0, 1));
+    }
+  }
+  return unique(numbers);
+}
+
+/**
+ * Callback phishing: a fake charge, a "wasn't you?" prompt and a number to call. There's no
+ * link to check, the scam happens on the call (remote access, refund fraud).
+ */
+function callbackSignal(text: string): Signal | null {
+  const charge = CHARGE_NOTICE.map(p => p.exec(text)).find(m => m !== null);
+  if (!charge) return null;
+  const phones = numbersToCall(text);
+  if (!phones.length) return null;
+  return {
+    id: "message.callback_phishing",
+    category: "message",
+    severity: "high",
+    title: "Fake charge with a number to call",
+    detail: "The message claims you were charged and gives a phone number to cancel or dispute it. This is callback phishing: whoever answers will try to get remote access to your computer or your bank details.",
+    evidence: [snippetAround(text, charge), ...phones.slice(0, 2)]
+  };
 }
 
 /** Urgency or threats alongside a request to sign in, pay or scan. */
@@ -241,10 +294,11 @@ function coerciveSignal(has: (suffix: string) => boolean, category: "message" | 
 }
 
 /** Escalates when individually-weak cues appear together. */
-function combineMessageSignals(signals: Signal[], category: "message" | "page"): Signal[] {
+function combineMessageSignals(signals: Signal[], category: "message" | "page", text: string): Signal[] {
   const has = (suffix: string) => signals.some(s => s.id.endsWith(suffix));
+  const callback = category === "message" ? callbackSignal(text) : null;
   const coercive = coerciveSignal(has, category);
-  return coercive ? [...signals, coercive] : signals;
+  return [...signals, ...(callback ? [callback] : []), ...(coercive ? [coercive] : [])];
 }
 
 export function analyzeMessage(text: string): { signals: Signal[]; facts: MessageFacts } {
