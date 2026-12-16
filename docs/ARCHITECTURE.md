@@ -41,7 +41,7 @@ The **AnalysisManager** (`server/src/analysis/manager.ts`) queues work with a co
 | Stage | Module | Notes |
 | --- | --- | --- |
 | Message | `core/message.ts` | Rule table of social-engineering cues; weak cues combine into a stronger "pressure + request" signal. If no URL was given, the riskiest extracted link becomes the target. |
-| URL | `core/url.ts`, `core/brands.ts` | A list of small `UrlCheck` functions: IP hosts, userinfo, punycode, TLDs, shorteners, free hosting, brand-in-foreign-host, homoglyph look-alikes. |
+| URL | `core/url.ts`, `core/brands.ts`, `core/idn.ts` | A list of small `UrlCheck` functions: IP hosts (including disguised number forms), userinfo, punycode, homographs (decoded and read as Latin), TLDs, shorteners, free hosting, brand-in-foreign-host, homoglyph look-alikes. Addresses carried in the query string or at the end of the path are checked like the link itself, up to five hosts, opening same-site redirect wrappers up to three deep and skipping the user's own machine and local network. A landing URL after redirects is not searched again for addresses inside it. |
 | Fetch | `server/net/safe-fetch.ts` | Three profiles (crawler, desktop, mobile) in parallel, alongside the VirusTotal lookup. |
 | Page | `server/analysis/page.ts` | Extracts a `PageDoc` once, then runs a list of `PageCheck` functions. Scripts are read as text, never executed. |
 | Cloaking | `server/analysis/cloaking.ts` | Compares profiles: form hidden from the crawler, destination divergence, crawler blocked, device divergence. |
