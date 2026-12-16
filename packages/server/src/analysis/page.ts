@@ -307,35 +307,38 @@ function unreadableFileEvidence({ code, data }: PageScripts): string[] | null {
   return name ? [`file name: ${clip(name, 100)}`] : null;
 }
 
-/** Base64 openings of programs, installers, shortcuts and archives. */
-const FILE_SIGNATURES: Array<[RegExp, string]> = [
+/** Base64 openings of files that run as soon as they are opened. */
+const PROGRAM_SIGNATURES: Array<[RegExp, string]> = [
   [/^TV[o-r]/, "a Windows program"],
   [/^TVNDRg/, "a Windows cabinet archive"],
+  [/^TAAAAAEUAg/, "a Windows shortcut"]
+];
+
+/**
+ * Base64 openings of containers. Office documents (docx, xlsx), e-books and plain
+ * archives share them, so on their own they say nothing about the file.
+ */
+const CONTAINER_SIGNATURES: Array<[RegExp, string]> = [
   [/^0M8R4KGxGuE/, "an installer or old Office file"],
-  [/^TAAAAAEUAg/, "a Windows shortcut"],
   [/^UEsDB/, "a zip archive"],
   [/^UmFyIR/, "a RAR archive"],
   [/^N3q8ryc/, "a 7z archive"]
 ];
 
-const sniffBase64 = (head: string) => FILE_SIGNATURES.find(([re]) => re.test(head))?.[1];
+const sniffBase64 = (head: string) => [...PROGRAM_SIGNATURES, ...CONTAINER_SIGNATURES].find(([re]) => re.test(head))?.[1];
+const PROGRAM_KINDS = new Set(PROGRAM_SIGNATURES.map(([, kind]) => kind));
 
 /** Base64 runs and byte arrays long enough to hold a file. Each starts only where a run starts, so the scan stays linear. */
 const BASE64_RUN = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{256,}/g;
 const BYTE_ARRAY = /\[((?:\s*\d{1,3}\s*,){256})/g;
 
-/** What a file hidden anywhere in the page starts like, when it starts like a program or archive. */
+/** What a file hidden anywhere in the page starts like, when it starts like a program. */
 function hiddenProgramIn(html: string): string | undefined {
-  for (const run of [...html.matchAll(BASE64_RUN)].slice(0, 200)) {
-    const kind = sniffBase64(run[0].slice(0, 16));
-    if (kind) return kind;
-  }
-  for (const array of [...html.matchAll(BYTE_ARRAY)].slice(0, 50)) {
-    const head = Buffer.from(array[1].split(",").slice(0, 12).map(Number)).toString("base64");
-    const kind = sniffBase64(head);
-    if (kind) return kind;
-  }
-  return undefined;
+  const heads = [
+    ...[...html.matchAll(BASE64_RUN)].slice(0, 200).map(run => run[0].slice(0, 16)),
+    ...[...html.matchAll(BYTE_ARRAY)].slice(0, 50).map(array => Buffer.from(array[1].split(",").slice(0, 12).map(Number)).toString("base64"))
+  ];
+  return heads.map(sniffBase64).find(kind => kind !== undefined && PROGRAM_KINDS.has(kind));
 }
 
 function notificationLureSignal(scripts: string, pageText: string): Signal | null {
@@ -674,16 +677,15 @@ const executableLinkCheck: PageCheck = ({ doc }) => {
   });
 };
 
-const RISKY_EMBEDDED_NAME = new RegExp(`\\.(?:${SMUGGLED_EXTENSIONS.join("|")})$`, "i");
-const RISKY_EMBEDDED_TYPE = /^application\/(?:x-msdownload|x-msdos-program|zip|x-zip-compressed|x-iso9660-image|x-rar-compressed|x-7z-compressed|vnd\.microsoft\.portable-executable)$/i;
+const RISKY_EMBEDDED_NAME = new RegExp(`\\.(?:${SMUGGLED_PROGRAM_EXTENSIONS.join("|")})$`, "i");
+const RISKY_EMBEDDED_TYPE = /^application\/(?:x-msdownload|x-msdos-program|x-iso9660-image|vnd\.microsoft\.portable-executable)$/i;
 
 /**
- * A data: URI download that is a program, disk image or archive, going by its name, its type or its first bytes.
- * A generic binary type (octet-stream) only counts with no name or a risky one.
+ * A data: URI download that is a program or disk image, going by its name, its type or its first bytes.
+ * Archives and Office files (an "Export to Excel" button) only count with a program's name.
  */
 function riskyEmbedded(d: EmbeddedDownload): boolean {
-  if (d.sniffed || RISKY_EMBEDDED_NAME.test(d.name) || RISKY_EMBEDDED_TYPE.test(d.type)) return true;
-  return d.type === "application/octet-stream" && !d.name;
+  return (d.sniffed !== undefined && PROGRAM_KINDS.has(d.sniffed)) || RISKY_EMBEDDED_NAME.test(d.name) || RISKY_EMBEDDED_TYPE.test(d.type);
 }
 
 const embeddedDownloadCheck: PageCheck = ({ doc }) => {

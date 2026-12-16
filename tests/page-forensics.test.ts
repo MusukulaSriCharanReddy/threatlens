@@ -135,11 +135,12 @@ describe("analyzePage", () => {
     expect(smuggling?.evidence).toEqual(["file name: Invoice_2291.iso", "the hidden file starts like a Windows program"]);
   });
 
-  it("detects programs and archives embedded as data: downloads", () => {
-    const zip = `<a download="Statement.zip" href="data:application/zip;base64,${PK}">Download</a>`;
+  it("detects programs and disk images embedded as data: downloads", () => {
     const exe = `<a download href="data:application/x-msdownload;base64,${MZ}">Get it</a>`;
-    expect(ids(zip)).toContain("page.html_smuggling");
+    const iso = `<a download="Statement.iso" href="data:application/x-iso9660-image;base64,AAAA">Download</a>`;
     expect(ids(exe)).toContain("page.html_smuggling");
+    expect(ids(iso)).toContain("page.html_smuggling");
+    expect(ids(`<a download="Statement.exe" href="data:application/zip;base64,${PK}">Download</a>`)).toContain("page.html_smuggling");
     const evidence = (html: string) => analyzePage(html, new URL("https://evil-login.example/")).signals.find(s => s.id === "page.html_smuggling")?.evidence;
     expect(evidence(`<a download="Invoice.pdf" href="data:application/x-msdownload;base64,${MZ}">Invoice</a>`))
       .toEqual(["file: Invoice.pdf, application/x-msdownload, starts like a Windows program"]);
@@ -147,18 +148,41 @@ describe("analyzePage", () => {
 
   it("recognises installers and shortcuts by their first bytes", () => {
     const ole = j("0M8R4", "KGxGuEAAAAA");
-    expect(analyzePage(`<a download="Report.xls" href="data:application/vnd.ms-excel;base64,${ole}">Report</a>`, new URL("https://evil-login.example/"))
-      .signals.find(s => s.id === "page.html_smuggling")?.evidence).toEqual(["file: Report.xls, application/vnd.ms-excel, starts like an installer or old Office file"]);
+    expect(analyzePage(`<a download="setup.msi" href="data:application/octet-stream;base64,${ole}">Install</a>`, new URL("https://evil-login.example/"))
+      .signals.find(s => s.id === "page.html_smuggling")?.evidence).toEqual(["file: setup.msi, application/octet-stream, starts like an installer or old Office file"]);
+    const shortcut = j("TAAAAAE", "UAgAAAAA");
+    expect(ids(`<a download="Invoice.pdf" href="data:application/pdf;base64,${shortcut}">Invoice</a>`)).toContain("page.html_smuggling");
+  });
+
+  it("does not mistake Office files, e-books or archives offered as downloads for smuggling", () => {
+    const ole = j("0M8R4", "KGxGuEAAAAA");
+    for (const html of [
+      `<a download="Q3-report.xlsx" href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${PK}">Q3 report</a>`,
+      `<a download="letter.docx" href="data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${PK}">Letter</a>`,
+      `<a download="book.epub" href="data:application/epub+zip;base64,${PK}">Book</a>`,
+      `<a download="source.zip" href="data:application/zip;base64,${PK}">Source</a>`,
+      `<a download="Report.xls" href="data:application/vnd.ms-excel;base64,${ole}">Report</a>`,
+      `<a download="settings.json" href="data:application/octet-stream;base64,eyJhIjoxfQ==">Export settings</a>`,
+      `<a download href="data:application/octet-stream;base64,eyJhIjoxfQ==">Export</a>`
+    ]) {
+      expect(ids(html, "https://dashboard.example/"), html).toEqual([]);
+    }
+    const exportScript = j(
+      `const bytes = Uint8Array.from(at`, `ob("${PK.repeat(80)}"), c => c.charCodeAt(0));`,
+      `const a = document.createElement("a"); a.href = URL.createObject`, `URL(new Bl`, `ob([bytes])); a.down`, `load = "export.xlsx"; a.click();`
+    );
+    expect(ids(`<script>${exportScript}</script>`, "https://dashboard.example/")).toEqual([]);
   });
 
   it("reads the first bytes of an embedded download, whatever it claims to be", () => {
     const disguised = analyzePage(`<a download="Invoice.pdf" href="data:application/pdf;base64,${MZ}">Invoice</a>`, new URL("https://evil-login.example/"));
     expect(disguised.signals.find(s => s.id === "page.html_smuggling")?.evidence).toEqual(["file: Invoice.pdf, application/pdf, starts like a Windows program"]);
-    expect(ids(`<a download="scan.png" href="data:image/png;base64,${PK}">Scan</a>`)).toContain("page.html_smuggling");
+    expect(ids(`<a download="scan.png" href="data:image/png;base64,${MZ}">Scan</a>`)).toContain("page.html_smuggling");
   });
 
-  it("treats generic binary downloads as risky only with no name or a risky one", () => {
-    expect(ids(`<a download href="data:application/octet-stream;base64,AAAA">Get</a>`)).toContain("page.html_smuggling");
+  it("treats generic binary downloads as risky only when they are programs by name or bytes", () => {
+    expect(ids(`<a download href="data:application/octet-stream;base64,${MZ}">Get</a>`)).toContain("page.html_smuggling");
+    expect(ids(`<a download href="data:application/octet-stream;base64,AAAA">Get</a>`)).toEqual([]);
     expect(ids(`<a download="Update.iso" href="data:application/octet-stream;base64,AAAA">Get</a>`)).toContain("page.html_smuggling");
     for (const name of ["report.csv", "notes.txt", "export.json"]) {
       expect(ids(`<a download="${name}" href="data:application/octet-stream;base64,AAAA">Get</a>`), name).toEqual([]);
