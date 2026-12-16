@@ -36,7 +36,7 @@ const EXECUTABLE_EXT = new RegExp(`\\.(${RUNNABLE_EXTENSIONS.join("|")})(\\?|#|$
 /** Known places phishing kits post stolen data to. */
 const EXFIL_ENDPOINTS: Array<{ pattern: RegExp; name: string; severity: Signal["severity"] }> = [
   { pattern: /api\.telegram\.org\/bot/i, name: "a Telegram bot", severity: "critical" },
-  { pattern: /discord(?:app)?\.com\/api\/webhooks\//i, name: "a Discord webhook", severity: "critical" },
+  { pattern: /discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\//i, name: "a Discord webhook", severity: "critical" },
   { pattern: /hooks\.slack\.com\/services\//i, name: "a Slack webhook", severity: "high" },
   { pattern: /(?:formsubmit\.co|submit-form\.com|getform\.io|formspree\.io|formcarry\.com|usebasin\.com|form\.taxi|ntfy\.sh)\//i, name: "a third-party form relay", severity: "medium" },
   { pattern: /script\.google\.com\/macros\/s\//i, name: "a Google Apps Script endpoint", severity: "medium" }
@@ -148,8 +148,8 @@ function exfiltrationSignal(scripts: string): Signal | null {
 /** Where a form can send what is typed into it: its action, and any submit button's own formaction. */
 interface FormTarget {
   actions: string[];
-  /** The form takes a password or card details. */
-  sensitive: boolean;
+  password: boolean;
+  card: boolean;
 }
 
 type DropPoint = (typeof EXFIL_ENDPOINTS)[number];
@@ -173,7 +173,7 @@ function actionHostAndPath(action: string | null): string | null {
   if (!action) return null;
   try {
     const url = new URL(action);
-    return /^https?:$/.test(url.protocol) ? `${url.hostname}${url.pathname}` : null;
+    return /^https?:$/.test(url.protocol) ? `${url.hostname.replace(/\.$/, "")}${url.pathname}` : null;
   } catch {
     return null;
   }
@@ -187,10 +187,11 @@ const SEVERITY_RANK: Record<Signal["severity"], number> = { info: 0, low: 1, med
 function formExfiltrationSignal(forms: FormTarget[]): Signal | null {
   let worst: { ep: DropPoint; action: string; severity: Signal["severity"] } | undefined;
   for (const form of forms) {
+    const sensitive = form.password || form.card;
     for (const action of form.actions) {
-      const ep = dropPointOf(action, form.sensitive);
+      const ep = dropPointOf(action, sensitive);
       if (!ep) continue;
-      const severity = form.sensitive ? ep.severity : ONE_STEP_LOWER[ep.severity] ?? ep.severity;
+      const severity = sensitive ? ep.severity : ONE_STEP_LOWER[ep.severity] ?? ep.severity;
       if (!worst || SEVERITY_RANK[severity] > SEVERITY_RANK[worst.severity]) worst = { ep, action, severity };
     }
   }
@@ -383,25 +384,41 @@ function metaRefreshOf(root: HTMLElement): string | undefined {
     ?.getAttribute("content");
 }
 
+const isCardField = (el: HTMLElement) =>
+  el.tagName === "INPUT" && CARD_INPUT.test(["name", "id", "autocomplete", "placeholder"].map(a => el.getAttribute(a) ?? "").join(" "));
+
 function hasCardInput(root: HTMLElement): boolean {
-  return root.querySelectorAll("input").some(i =>
-    CARD_INPUT.test(["name", "id", "autocomplete", "placeholder"].map(a => i.getAttribute(a) ?? "").join(" "))
-  );
+  return root.querySelectorAll("input").some(isCardField);
+}
+
+/** Fields and buttons placed outside a form but tied to it with `form="<id>"`. */
+function fieldsByFormId(root: HTMLElement): Map<string, HTMLElement[]> {
+  const byId = new Map<string, HTMLElement[]>();
+  for (const el of root.querySelectorAll("input[form], button[form], select[form], textarea[form]").slice(0, 500)) {
+    const id = el.getAttribute("form") ?? "";
+    byId.set(id, [...(byId.get(id) ?? []), el]);
+  }
+  return byId;
+}
+
+function formTarget(form: HTMLElement, outside: HTMLElement[], pageUrl: URL): FormTarget {
+  const fields = [...form.querySelectorAll("input, button, select, textarea"), ...outside];
+  const action = formAction(form, pageUrl);
+  const overrides = fields
+    .filter(el => el.hasAttribute("formaction"))
+    .map(el => resolve((el.getAttribute("formaction") ?? "").trim(), pageUrl))
+    .filter((u): u is URL => u !== null);
+  return {
+    actions: [...(action ? [action] : []), ...overrides].map(u => u.href).slice(0, 10),
+    password: fields.some(el => el.tagName === "INPUT" && inputType(el) === "password"),
+    card: fields.some(isCardField)
+  };
 }
 
 function formTargetsOf(root: HTMLElement, pageUrl: URL): FormTarget[] {
-  return root.querySelectorAll("form").slice(0, 25).map(form => {
-    const overrides = form.querySelectorAll("[formaction]")
-      .map(el => resolve((el.getAttribute("formaction") ?? "").trim(), pageUrl))
-      .filter((u): u is URL => u !== null);
-    const action = formAction(form, pageUrl);
-    return {
-      actions: [...(action ? [action] : []), ...overrides].map(u => u.href).slice(0, 10),
-      sensitive: form.querySelectorAll('input[type="password" i]').length > 0 || hasCardInput(form)
-    };
-  });
+  const byId = fieldsByFormId(root);
+  return root.querySelectorAll("form").slice(0, 25).map(form => formTarget(form, byId.get(form.getAttribute("id") ?? "") ?? [], pageUrl));
 }
-
 /** Base64 openings of programs and archives: MZ (Windows program), PK (zip), Rar!, 7z. */
 const FILE_SIGNATURES: Array<[RegExp, string]> = [
   [/^TV[o-r]/, "a Windows program"],
@@ -532,14 +549,16 @@ const passwordChecks: PageCheck = ({ doc, pageUrl, untrustedHost }) => {
 
 const formDropCheck: PageCheck = ({ doc }) => formExfiltrationSignal(doc.formTargets);
 
+const isMailto = (action: string) => action.toLowerCase().startsWith("mailto:");
+
 const mailtoPasswordCheck: PageCheck = ({ doc }) => {
-  const form = doc.forms.find(f => f.hasPassword && f.action?.toLowerCase().startsWith("mailto:"));
-  if (!form) return null;
+  const action = doc.formTargets.find(f => f.password && f.actions.some(isMailto))?.actions.find(isMailto);
+  if (!action) return null;
   return sig({
     id: "page.password_form_mailto", category: "page", severity: "high",
     title: "Password form emails what you type",
     detail: "The login form has no server behind it: submitting it opens an email to a fixed address with your password inside. Real sign-in pages never work this way.",
-    evidence: [clip(form.action!, 80)]
+    evidence: [clip(action, 80)]
   });
 };
 
