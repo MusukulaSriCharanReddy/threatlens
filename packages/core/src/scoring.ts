@@ -61,6 +61,8 @@ const TARGETED_ADVICE: Array<{ needles: string[]; text: string }> = [
   { needles: ["clickfix"], text: "Never paste commands from a website into the Run dialog, PowerShell or a terminal." },
   { needles: ["otp_sharing"], text: "Never share one-time codes. Anyone asking for one is trying to take over your account." },
   { needles: ["remote_access"], text: "Don't install remote-access software at the request of someone who contacted you." },
+  { needles: ["callback_phishing"], text: "Don't call phone numbers given in the message. Find the company's number on its official site or your own statement." },
+  { needles: ["qr_lure"], text: "Don't scan QR codes from unexpected messages. Open the service's site or app yourself instead." },
   { needles: ["payment_request", "crypto"], text: "Don't send money, gift cards or crypto. Verify the request through a channel you already trust." },
   { needles: ["download", "binary"], text: "Don't open or run files downloaded from this site." },
   { needles: ["brand."], text: "Go to the brand's site by typing its address yourself, not by following this link." }
