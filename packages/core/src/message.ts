@@ -101,6 +101,17 @@ export const MESSAGE_RULES: Rule[] = [
     ]
   },
   {
+    id: "message.qr_lure",
+    severity: "low",
+    title: "Asks you to scan a QR code",
+    detail: "Sending people to a QR code moves the link onto their phone, out of reach of email filters and harder to inspect. Common in account and MFA phishing ('quishing').",
+    patterns: [
+      /\bscan (the |this |our )?(attached|enclosed|below|following) qr\b/i,
+      /\bscan (the |this |our )?qr([- ]?code)? (below|above|attached|enclosed|in the attached)\b/i,
+      /\bqr([- ]?code)?\b.{0,30}\bto (re-?verify|verify|validate|confirm|re-?authenticate|authenticate|sign ?in|log ?in|unlock|reactivate|secure|keep|restore|reset|set up (mfa|2fa|two[- ]factor)|(access|update) your|review (the|your) (document|file|invoice|statement)|sign (the|your) (document|agreement|contract)|complete (the|your))\b/i
+    ]
+  },
+  {
     id: "message.remote_access",
     severity: "high",
     title: "Asks you to install remote-access software",
@@ -203,25 +214,31 @@ export function analyzeText(text: string, category: "message" | "page" = "messag
   return combineMessageSignals(signals, category);
 }
 
+/** Urgency or threats alongside a request to sign in, pay or scan. */
+function coerciveSignal(has: (suffix: string) => boolean, category: "message" | "page"): Signal | null {
+  const pressure = has("urgency") || has("account_threat");
+  // QR codes on pages (e.g. a bank's QR sign-in) are normal, so they only escalate in messages.
+  const qrLure = category === "message" && has("qr_lure");
+  if (!pressure || !(has("credential_request") || has("payment_request") || qrLure)) return null;
+  return {
+    id: `${category}.coercive_request`,
+    category,
+    severity: "high",
+    title: category === "message"
+      ? "Pressure combined with a request for credentials or money"
+      : "Page pressures you to sign in or pay",
+    detail: category === "message"
+      ? "Urgency or threats paired with a request to sign in or pay is the core pattern of phishing and payment fraud."
+      : "The page itself uses urgency or threats to push you into signing in or paying, the same script phishing messages use.",
+    evidence: []
+  };
+}
+
 /** Escalates when individually-weak cues appear together. */
 function combineMessageSignals(signals: Signal[], category: "message" | "page"): Signal[] {
   const has = (suffix: string) => signals.some(s => s.id.endsWith(suffix));
-  const pressure = has("urgency") || has("account_threat");
-  if (pressure && (has("credential_request") || has("payment_request"))) {
-    signals.push({
-      id: `${category}.coercive_request`,
-      category,
-      severity: "high",
-      title: category === "message"
-        ? "Pressure combined with a request for credentials or money"
-        : "Page pressures you to sign in or pay",
-      detail: category === "message"
-        ? "Urgency or threats paired with a request to sign in or pay is the core pattern of phishing and payment fraud."
-        : "The page itself uses urgency or threats to push you into signing in or paying, the same script phishing messages use.",
-      evidence: []
-    });
-  }
-  return signals;
+  const coercive = coerciveSignal(has, category);
+  return coercive ? [...signals, coercive] : signals;
 }
 
 export function analyzeMessage(text: string): { signals: Signal[]; facts: MessageFacts } {

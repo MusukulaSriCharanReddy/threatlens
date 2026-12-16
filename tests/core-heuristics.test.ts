@@ -3,6 +3,7 @@ import {
   AnalyzeRequestSchema,
   InvalidUrlError,
   analyzeMessage,
+  analyzeText,
   analyzeUrl,
   extractUrls,
   normalizeUrlInput,
@@ -107,6 +108,39 @@ describe("message heuristics", () => {
   it("flags OTP sharing, remote access and gift card payment", () => {
     const got = analyzeMessage("Please share the OTP you received. Install AnyDesk so I can help. Buy 5 Google Play gift cards and send the codes.").signals.map(s => s.id);
     expect(got).toEqual(expect.arrayContaining(["message.otp_sharing", "message.remote_access", "message.payment_request"]));
+  });
+
+  it("flags QR-code lures and escalates them under pressure", () => {
+    const got = analyzeMessage("Your MFA expires today. Scan the attached QR code with your phone to re-authenticate.").signals.map(s => s.id);
+    expect(got).toEqual(expect.arrayContaining(["message.qr_lure", "message.urgency", "message.coercive_request"]));
+    expect(analyzeMessage("Use this QR code to log in to the staff portal.").signals.map(s => s.id)).toContain("message.qr_lure");
+    for (const text of [
+      "Scan the QR code below to access your account.",
+      "Scan the QR code to update your authenticator.",
+      "Please scan the attached QR to re-authenticate.",
+      "Scan the QR code in the attached PDF to review your document."
+    ]) {
+      expect(analyzeMessage(text).signals.map(s => s.id), text).toContain("message.qr_lure");
+    }
+  });
+
+  it("does not escalate a QR sign-in shown on a page", () => {
+    const ids = analyzeText("Scan this QR code to log in with your banking app. The QR code expires in 60 seconds.", "page").map(s => s.id);
+    expect(ids).not.toContain("page.coercive_request");
+  });
+
+  it("does not flag everyday mentions of QR codes", () => {
+    for (const text of [
+      "Your boarding pass QR code is attached. Have a good flight!",
+      "The menu QR code is on every table.",
+      "Pay at the counter or with the QR code on the bill.",
+      "Scan the QR code to view the menu."
+    ]) {
+      expect(analyzeMessage(text).signals, text).toEqual([]);
+    }
+    const ticket = analyzeMessage("Your QR code ticket expires in 24 hours. Show it at the front desk to sign in.").signals.map(s => s.id);
+    expect(ticket).not.toContain("message.qr_lure");
+    expect(ticket).not.toContain("message.coercive_request");
   });
 
   it("extracts phones, emails and crypto addresses", () => {
