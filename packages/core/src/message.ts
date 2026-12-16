@@ -146,12 +146,18 @@ export const MESSAGE_RULES: Rule[] = [
 
 // Allows "[.]"-style defanging inside the URL; trailing punctuation and brackets are dropped.
 const URL_IN_TEXT = /\b(?:h(?:tt|xx)ps?(?:\[:\]|:)\/\/|www(?:\.|\[\.\]))[^\s<>"'`)]+[^\s<>"'`)\].,;:!?]/gi;
-const PHONE_IN_TEXT = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,5}[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/g;
+// "(808) 555-0143" with the area code in brackets, three or more plain digit groups,
+// or two groups after a country code ("+91 98765 43210").
+const PHONE_IN_TEXT = /\+\d{1,3}[\s.-]?\d{4,5}[\s.-]?\d{5,6}\b|(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?\d{3,4}[\s.-]?\d{3,4}|\d{3,5}[\s.-]?\d{3,4}[\s.-]?\d{3,4})\b/g;
 const EMAIL_IN_TEXT = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const CRYPTO_IN_TEXT = /\b(?:bc1[a-z0-9]{25,60}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33})\b/g;
 
 function unique<T>(values: T[]): T[] {
   return [...new Set(values)];
+}
+
+function phoneNumbersIn(text: string): string[] {
+  return unique((text.match(PHONE_IN_TEXT) ?? []).map(p => p.trim()).filter(p => p.replace(/\D/g, "").length >= 8)).slice(0, 10);
 }
 
 /** Extracts http(s) links (including defanged ones) from free text. */
@@ -176,7 +182,7 @@ export function messageFacts(text: string): MessageFacts {
   return {
     length: text.length,
     urls: extractUrls(text),
-    phoneNumbers: unique((text.match(PHONE_IN_TEXT) ?? []).map(p => p.trim()).filter(p => p.replace(/\D/g, "").length >= 8)).slice(0, 10),
+    phoneNumbers: phoneNumbersIn(text),
     emails: unique(text.match(EMAIL_IN_TEXT) ?? []).slice(0, 10),
     cryptoAddresses: unique(text.match(CRYPTO_IN_TEXT) ?? []).slice(0, 10)
   };

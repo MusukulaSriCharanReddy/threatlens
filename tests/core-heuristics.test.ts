@@ -146,6 +146,7 @@ describe("message heuristics", () => {
   it("extracts phones, emails and crypto addresses", () => {
     const { facts } = analyzeMessage("Call +1 800 555 0199 or mail help@evil.example. Send BTC to bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
     expect(facts.phoneNumbers.length).toBe(1);
+    expect(analyzeMessage("Call +91 98765 43210 or (808) 555-0143.").facts.phoneNumbers).toEqual(["+91 98765 43210", "(808) 555-0143"]);
     expect(facts.emails).toEqual(["help@evil.example"]);
     expect(facts.cryptoAddresses).toEqual(["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"]);
   });
