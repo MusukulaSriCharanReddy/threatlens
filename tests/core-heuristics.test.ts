@@ -8,6 +8,7 @@ import {
   extractUrls,
   normalizeUrlInput,
   quickScan,
+  recommendationsFor,
   refang,
   riskScore,
   urlFacts,
@@ -166,6 +167,13 @@ describe("message heuristics", () => {
     // Real banks send these too, but the safe advice is the same: call the number on your card, not the one in the message.
     const alert = "A payment of $500.00 was charged to your card at Walmart. If this wasn't you, call us at 1-800-555-0111.";
     expect(analyzeMessage(alert).signals.map(s => s.id)).toContain("message.callback_phishing");
+  });
+
+  it("gives specific advice for callback and QR-code lures", () => {
+    const callback = analyzeMessage("Your membership was auto-renewed and $299.00 has been charged. If this wasn't you, call +1 (808) 555-0143 to cancel.").signals;
+    expect(recommendationsFor("suspicious", callback).join(" ")).toMatch(/Don't call phone numbers given in the message/);
+    const qr = analyzeMessage("Your password expires today. Scan the attached QR code to keep your account.").signals;
+    expect(recommendationsFor("suspicious", qr).join(" ")).toMatch(/Don't scan QR codes/);
   });
 
   it("leaves real receipts and support numbers alone", () => {
