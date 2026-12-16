@@ -125,6 +125,84 @@ describe("URL heuristics", () => {
     }
   });
 
+  it("checks addresses carried inside a link, as used by open redirects", () => {
+    expect(ids("https://www.google.com/url?q=https://paypa1.com/login&sa=D")).toEqual(
+      expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"])
+    );
+    expect(ids("https://click.example.net/r?id=7&u=https%253A%252F%252Fpaypal.com.secure-login.xyz%252Fwebscr")).toEqual(
+      expect.arrayContaining(["url.embedded_url", "brand.name_in_foreign_host", "url.abused_tld"])
+    );
+    const u = normalizeUrlInput("https://www.google.com/url?q=http://3627734734/");
+    const embedded = analyzeUrl(u).find(s => s.id === "url.embedded_url");
+    expect(embedded?.severity).toBe("info");
+    expect(embedded?.evidence).toEqual(["http://216.58.214.206/"]);
+    expect(analyzeUrl(u).map(s => s.id)).toContain("url.obfuscated_ip");
+    expect(analyzeUrl(u).find(s => s.id === "url.ip_host")?.evidence[0]).toBe("inside the link: 216.58.214.206");
+  });
+
+  it("checks every address inside a link, including one at the end of the path", () => {
+    expect(ids("https://www.google.com/url?a=https://a.example&b=https://b.example&c=https://c.example&q=https://paypa1.com/login")).toContain("brand.lookalike_domain");
+    expect(ids("https://out.example.net/redirect/https://paypa1.com/login")).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
+  });
+
+  it("reads addresses written into the path in encoded or shortened form", () => {
+    for (const u of ["https://out.example.net/redirect/https%3A%2F%2Fpaypa1.com%2Flogin", "https://out.example.net/go/https:/paypa1.com/login"]) {
+      expect(ids(u), u).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
+    }
+    expect(analyzeUrl(normalizeUrlInput("https://out.example.net/go/https:/paypa1.com/login")).find(s => s.id === "url.embedded_url")?.detail).toContain("paypa1.com");
+  });
+
+  it("opens up a redirect that wraps another redirect on the same site", () => {
+    const wrapped = `https://www.google.com/url?q=${encodeURIComponent("https://www.google.com/url?q=https://paypa1.com/login")}`;
+    expect(ids(wrapped)).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
+  });
+
+  it("reads redirect parameters first, so decoys can't push them out", () => {
+    const decoys = Array.from({ length: 80 }, (_, i) => `p${i}=https://site${i}.example`).join("&");
+    expect(ids(`https://www.google.com/url?${decoys}&q=https://paypa1.com/login`)).toContain("brand.lookalike_domain");
+  });
+
+  it("stays fast on very long links full of addresses", () => {
+    const params = Array.from({ length: 5000 }, (_, i) => `p${i}=https://host${i}.example/${"a".repeat(20)}`).join("&");
+    const u = normalizeUrlInput(`https://click.example.net/r?${params}`);
+    const started = performance.now();
+    analyzeUrl(u);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("does not raise ordinary internationalised domains inside share links", () => {
+    for (const u of ["https://www.facebook.com/sharer/sharer.php?u=https://münchen.de/", "https://twitter.com/intent/tweet?url=https://bücher.de/angebote"]) {
+      expect(ids(u), u).toEqual([]);
+    }
+  });
+
+  it("skips embedded addresses when the browser has already landed on the link", () => {
+    const u = normalizeUrlInput("https://www.google.com/url?q=https://paypa1.com/login");
+    expect(analyzeUrl(u, undefined, { followEmbedded: false }).map(s => s.id)).toEqual([]);
+  });
+
+  it("ignores harmless or same-site addresses inside a link", () => {
+    for (const u of [
+      "https://accounts.google.com/o/oauth2/auth?client_id=1&redirect_uri=https://www.example.com/callback",
+      "https://shop.example.com/login?next=https://shop.example.com/cart",
+      "https://www.example.com/search?q=https+is+secure",
+      "https://www.example.com/?u=https%253A%25E0%25A4%25A",
+      "https://www.example.com/?u=https://",
+      "https://accounts.google.com/o/oauth2/v2/auth?client_id=1&response_type=code&redirect_uri=http://127.0.0.1:53682/",
+      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=1&redirect_uri=https://contoso-app.azurewebsites.net/auth",
+      "https://www.facebook.com/sharer/sharer.php?u=https://my-recipes.xyz/pasta",
+      "https://twitter.com/intent/tweet?url=https://someone.github.io/post",
+      "https://app.example.com/login?return_to=http://localhost:3000/dashboard"
+    ]) {
+      expect(ids(u), u).toEqual([]);
+    }
+  });
+
+  it("looks only one level deep into links inside links", () => {
+    const nested = `https://www.google.com/url?q=${encodeURIComponent("https://example.org/r?u=https://paypa1.com")}`;
+    expect(ids(nested)).not.toContain("brand.lookalike_domain");
+  });
+
   it("flags IP hosts, userinfo tricks, punycode and odd ports", () => {
     expect(ids("http://45.13.12.1/login")).toContain("url.ip_host");
     expect(ids("https://google.com@evil.example")).toContain("url.userinfo");

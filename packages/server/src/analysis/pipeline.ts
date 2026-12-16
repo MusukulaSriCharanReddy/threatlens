@@ -309,7 +309,8 @@ function redirectSignals(run: Run, primary: ProfileObservation): Signal[] {
       : `The link redirected away from ${facts.registrableDomain ?? facts.hostname} to ${landing}.`,
     evidence: [...primary.redirects.map(r => `${r.status} ${r.url}`), `→ ${finalUrl.href}`].slice(-6)
   };
-  return [offsite, ...analyzeUrl(finalUrl).filter(s => s.severity !== "info")];
+  // The browser already landed here, so addresses in its parameters weren't followed.
+  return [offsite, ...analyzeUrl(finalUrl, undefined, { followEmbedded: false }).filter(s => s.severity !== "info")];
 }
 
 function pageStage(run: Run, usable: FetchedProfile[]): void {

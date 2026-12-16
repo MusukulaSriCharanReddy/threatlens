@@ -1,5 +1,5 @@
 import { parse as parseDomain } from "tldts";
-import type { Signal, UrlFacts } from "./schemas.js";
+import { MAX_URL_LENGTH, type Signal, type UrlFacts } from "./schemas.js";
 import { brandsInHostname, isBrandDomain, isKnownBrandDomain, lookalikeBrand, type Brand } from "./brands.js";
 import { confusableSkeleton, hostnameToUnicode } from "./idn.js";
 
@@ -98,6 +98,8 @@ interface UrlContext {
   facts: UrlFacts;
   host: string;
   rd: string | null;
+  /** 0 for the link itself, 1 for an address found inside it. */
+  depth: number;
 }
 
 type UrlCheck = (ctx: UrlContext) => Signal | Signal[] | null;
@@ -323,15 +325,120 @@ const checkLength: UrlCheck = ({ url }) =>
       })
     : null;
 
+interface EmbeddedUrl {
+  raw: string;
+  url: URL;
+}
+
+function parseEmbedded(value: string): EmbeddedUrl | null {
+  let raw = value.trim();
+  if (/^https?%3a/i.test(raw)) {
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+  }
+  // Paths sometimes collapse the double slash: /redirect/https:/example.com
+  raw = raw.replace(/^(https?:)\/(?!\/)/i, "$1//");
+  if (raw.length > MAX_URL_LENGTH || !/^https?:\/\//i.test(raw)) return null;
+  try {
+    return { raw, url: new URL(raw) };
+  } catch {
+    return null;
+  }
+}
+
+/** Bounds the work on hostile input: links of any length reach the offline scan. */
+const MAX_CANDIDATES = 50;
+const MAX_EMBEDDED_HOSTS = 5;
+const MAX_UNWRAP = 3;
+
+// Parameter names redirectors use. They are read first so decoy parameters can't crowd them out.
+const REDIRECT_PARAMS = /^(u|q|r|to|url|uri|link|next|goto|target|dest|destination|continue|redirect|redirect_?ur[il]|return(_?to|_?url)?)$/i;
+
+/** Raw values that may hold an address: the end of the path, then redirect-style parameters, then the rest. */
+function rawCandidates(url: URL): string[] {
+  const params = [...url.searchParams.entries()];
+  const inPath = /\/(https?(?::|%3a)(?:\/|%2f){1,2}.+)$/i.exec(url.pathname)?.[1];
+  return [
+    ...(inPath ? [inPath] : []),
+    ...params.filter(([name]) => REDIRECT_PARAMS.test(name)).map(([, value]) => value),
+    ...params.filter(([name]) => !REDIRECT_PARAMS.test(name)).map(([, value]) => value)
+  ].slice(0, MAX_CANDIDATES);
+}
+
+// Desktop sign-in flows return to the user's own machine (OAuth loopback redirects), and
+// intranet tools link to the local network. Neither is somewhere a phishing link can send you.
+const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|0\.0\.0\.0|\[(::1|f[cd][0-9a-f:]*|fe80:[0-9a-f:]*)\])$/i;
+
+const siteOf = (e: EmbeddedUrl) => {
+  const facts = urlFacts(e.raw, e.url);
+  return facts.registrableDomain ?? facts.hostname;
+};
+
+/**
+ * Addresses carried inside a link (google.com/url?q=https://…, ?redirect=https%3A%2F%2F…,
+ * /redirect/https://…), one per host. A same-site wrapper (google.com/url?q=https://www.google.com/url?q=…)
+ * is opened up rather than skipped, up to a few levels.
+ */
+function embeddedUrls(url: URL, outer: string): EmbeddedUrl[] {
+  const found = new Map<string, EmbeddedUrl>();
+  let wrappers = [url];
+  for (let level = 0; level < MAX_UNWRAP && wrappers.length; level++) {
+    const next: URL[] = [];
+    for (const e of wrappers.flatMap(rawCandidates).map(parseEmbedded)) {
+      if (!e || LOCAL_HOST.test(e.url.hostname) || found.has(e.url.hostname)) continue;
+      if (siteOf(e) === outer) next.push(e.url);
+      else found.set(e.url.hostname, e);
+    }
+    wrappers = next.slice(0, MAX_EMBEDDED_HOSTS);
+  }
+  return [...found.values()].slice(0, MAX_EMBEDDED_HOSTS);
+}
+
+/**
+ * Low cues alone (a .xyz blog in a share link) aren't worth raising about someone
+ * else's link, and nor is an ordinary internationalised name (bücher.de).
+ */
+const worthRaising = (s: Signal) => s.severity !== "low" && s.id !== "url.punycode";
+
+/**
+ * Open redirects let a link start on a trusted site and end somewhere else
+ * (google.com/url?q=…). Checks the address inside the link like the link itself.
+ */
+const checkEmbeddedUrl: UrlCheck = ({ url, host, rd, depth }) => {
+  if (depth > 0) return null;
+  for (const embedded of embeddedUrls(url, rd ?? host)) {
+    const inner = embedded.url.hostname;
+    const found = runChecks(embedded.url, urlFacts(embedded.raw, embedded.url), depth + 1).filter(s => s.severity !== "info");
+    if (!found.some(worthRaising)) continue;
+    return [
+      signal({
+        id: "url.embedded_url", category: "url", severity: "info",
+        title: "Link carries another address",
+        detail: `The link carries a second address, ${inner}, inside it. Redirects on trusted sites are abused this way so a link looks safe while it sends you elsewhere. The findings about ${inner} come from that second address.`,
+        evidence: [embedded.url.href]
+      }),
+      ...found.map(s => ({ ...s, evidence: [`inside the link: ${inner}`, ...s.evidence] }))
+    ];
+  }
+  return null;
+};
+
 const URL_CHECKS: UrlCheck[] = [
   checkIpHost, checkObfuscatedIp, checkUserinfo, checkPunycode, checkHomograph, checkNoTls, checkAbusedTld, checkShortener,
-  checkFreeHosting, checkDeepSubdomain, checkPort, checkBrandMisuse, checkLureWords, checkLength
+  checkFreeHosting, checkDeepSubdomain, checkPort, checkBrandMisuse, checkLureWords, checkLength, checkEmbeddedUrl
 ];
 
 /**
  * Static checks on the URL string. No network access.
  */
-export function analyzeUrl(url: URL, facts: UrlFacts = urlFacts(url.href, url)): Signal[] {
-  const ctx: UrlContext = { url, facts, host: facts.hostname.toLowerCase(), rd: facts.registrableDomain };
+export function analyzeUrl(url: URL, facts: UrlFacts = urlFacts(url.href, url), options: { followEmbedded?: boolean } = {}): Signal[] {
+  return runChecks(url, facts, options.followEmbedded === false ? 1 : 0);
+}
+
+function runChecks(url: URL, facts: UrlFacts, depth: number): Signal[] {
+  const ctx: UrlContext = { url, facts, host: facts.hostname.toLowerCase(), rd: facts.registrableDomain, depth };
   return URL_CHECKS.flatMap(check => check(ctx) ?? []);
 }
