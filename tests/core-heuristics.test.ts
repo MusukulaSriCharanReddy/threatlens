@@ -239,7 +239,10 @@ describe("URL heuristics", () => {
   });
 
   it("only counts accented letters that spell a brand's whole name", () => {
-    expect(ids("https://içiciler.com.tr/")).not.toContain("brand.homograph_domain");
+    for (const u of ["https://içiciler.com.tr/", "https://äpple.se/", "https://köp-äpple.se/", "https://www.äpple-odling.se/", "https://steám.com/", "https://chasé.fr/", "https://úps.cz/"]) {
+      expect(ids(u), u).not.toContain("brand.homograph_domain");
+    }
+    expect(ids("https://аpple.com/")).toContain("brand.homograph_domain");
     expect(ids("https://gmaïl.com/")).toContain("brand.homograph_domain");
     expect(ids("https://ɡooɡle.com/")).toContain("brand.homograph_domain");
   });

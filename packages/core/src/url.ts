@@ -191,12 +191,15 @@ function swappedInside(text: string, swapped: boolean[], word: string, wholeToke
   return false;
 }
 
+/** Names that aren't everyday words or short letter groups, so an accented spelling of them (gmaïl) can only be imitation. */
+const isDistinctive = (brand: Brand, keyword: string) => keyword.length >= 5 && !brand.wordKeywords?.includes(keyword);
+
 /**
  * The brand a non-ASCII hostname imitates once look-alike letters are read as
  * Latin (аpple.com → apple.com). A swapped letter must sit inside the brand's
  * name. Accented Latin letters only count when they spell the whole name as a
- * label or hyphen-separated part (gmaïl.com), so ordinary words that contain a
- * brand (Turkish içiciler) are left alone; a near miss (аpp1e) needs a letter
+ * label or hyphen-separated part (gmaïl.com), and only for names that aren't
+ * everyday words, so ordinary words (Swedish äpple, Turkish içiciler) are left alone; a near miss (аpp1e) needs a letter
  * from another script, so accented names (münchen.de, clöud-dienste.de) are too.
  */
 function homographBrand({ host, rd, facts }: UrlContext): Brand | undefined {
@@ -207,7 +210,8 @@ function homographBrand({ host, rd, facts }: UrlContext): Brand | undefined {
   const plainBrands = brandsInHostname(host);
   const exact = brandsInHostname(reading.text).find(brand =>
     !plainBrands.includes(brand) &&
-    brand.keywords.some(kw => swappedInside(reading.text, reading.foreign, kw) || swappedInside(reading.text, reading.changed, kw, true))
+    brand.keywords.some(kw =>
+      swappedInside(reading.text, reading.foreign, kw) || (isDistinctive(brand, kw) && swappedInside(reading.text, reading.changed, kw, true)))
   );
   if (exact) return exact;
   const suffix = facts.publicSuffix ? readAsLatin(hostnameToUnicode(facts.publicSuffix)).text : null;
