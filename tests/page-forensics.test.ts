@@ -132,7 +132,7 @@ describe("analyzePage", () => {
     const page = analyzePage(`<p>Your document is downloading…</p><script>${SMUGGLING_SCRIPT}</script>`, new URL("https://evil-login.example/"));
     const smuggling = page.signals.find(s => s.id === "page.html_smuggling");
     expect(smuggling?.severity).toBe("high");
-    expect(smuggling?.evidence).toEqual(["file name: Invoice_2291.iso"]);
+    expect(smuggling?.evidence).toEqual(["file name: Invoice_2291.iso", "the hidden file starts like a Windows program"]);
   });
 
   it("detects programs and archives embedded as data: downloads", () => {
@@ -143,6 +143,12 @@ describe("analyzePage", () => {
     const evidence = (html: string) => analyzePage(html, new URL("https://evil-login.example/")).signals.find(s => s.id === "page.html_smuggling")?.evidence;
     expect(evidence(`<a download="Invoice.pdf" href="data:application/x-msdownload;base64,${MZ}">Invoice</a>`))
       .toEqual(["file: Invoice.pdf, application/x-msdownload, starts like a Windows program"]);
+  });
+
+  it("recognises installers and shortcuts by their first bytes", () => {
+    const ole = j("0M8R4", "KGxGuEAAAAA");
+    expect(analyzePage(`<a download="Report.xls" href="data:application/vnd.ms-excel;base64,${ole}">Report</a>`, new URL("https://evil-login.example/"))
+      .signals.find(s => s.id === "page.html_smuggling")?.evidence).toEqual(["file: Report.xls, application/vnd.ms-excel, starts like an installer or old Office file"]);
   });
 
   it("reads the first bytes of an embedded download, whatever it claims to be", () => {
@@ -189,6 +195,42 @@ describe("analyzePage", () => {
     expect(ids(textBlock)).toContain("page.html_smuggling");
     const farName = `<script>var name = "Payroll.i` + `mg"; ${"/* setup */\n".repeat(200)} var d = at` + `ob("${MZ.repeat(200)}"); ${decode.slice(decode.indexOf("var b"))} ${save}</script>`;
     expect(ids(farName)).toContain("page.html_smuggling");
+  });
+
+  it("detects smuggling however the hidden program is stored or saved", () => {
+    const decodeAndSave = (source: string, name: string) => j(
+      `var d = at`, `ob(${source}); var b = Uint8Array.from(d, c => c.charCodeAt(0));`,
+      `var a = document.createElement("a"); a.href = URL.createObject`, `URL(new Fi`, `le([b], ${name})); a.down`, `load = ${name}; a.click();`
+    );
+    const runtimeName = `"Invoice." + "i` + `so"`;
+    const cases = {
+      "hidden div": `<div hidden id="p">${MZ.repeat(100)}</div><script>${decodeAndSave(`document.getElementById("p").textContent`, runtimeName)}</script>`,
+      "chunks": `<script>var parts = [${Array.from({ length: 4 }, () => `"${MZ.repeat(30)}"`).join(",")}]; ${decodeAndSave(`parts.join("")`, runtimeName)}</script>`,
+      "json block": `<script type="application/json" id="p">{"f":"${MZ.repeat(100)}"}</script><script>${decodeAndSave(`JSON.parse(p.textContent).f`, runtimeName)}</script>`,
+      "older script type": `<script type="text/x-javascript">${decodeAndSave(`"${MZ.repeat(100)}"`, runtimeName)}</script>`,
+      "event handler": `<img src="x" onerror='${decodeAndSave(`"${MZ.repeat(100)}"`, runtimeName).replace(/"/g, "&quot;")}'>`,
+      "fetch of a data link": `<script>fetch("data:application/octet-stream;base64,${MZ.repeat(100)}").then(r => r.blob()).then(b => { const a = document.createElement("a"); a.href = URL.createObject` + `URL(b); a.down` + `load = name; a.click(); });</script>`
+    };
+    for (const [label, html] of Object.entries(cases)) {
+      expect(ids(html), label).toContain("page.html_smuggling");
+    }
+  });
+
+  it("does not mistake a single-file app's own embedded module for smuggling", () => {
+    const wasm = j("AGFzbQEAAAA", "B".repeat(3000));
+    const app = j(
+      `const bytes = Uint8Array.from(at`, `ob("${wasm}"), c => c.charCodeAt(0)); WebAssembly.instantiate(bytes);`,
+      `const worker = new Worker(URL.createObject`, `URL(new Bl`, `ob([workerSource], { type: "text/javascript" })));`,
+      `exportButton.onclick = () => { const a = document.createElement("a"); a.href = URL.createObject`, `URL(new Bl`, `ob([zipBytes])); a.down`, `load = "my-project.zip"; a.click(); };`
+    );
+    expect(ids(`<script>${app}</script>`, "https://editor.example/")).toEqual([]);
+  });
+
+  it("stays fast on pages full of long text that only looks like base64", () => {
+    const html = `<script>${SMUGGLING_SCRIPT.replace(/TVqQ/g, "QUJD")}</script><script type="text/plain">${`${"A".repeat(1999)} `.repeat(1400)}</script>`;
+    const started = performance.now();
+    analyzePage(html, new URL("https://evil-login.example/"));
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 
   it("does not mistake ordinary file exports for smuggling", () => {
