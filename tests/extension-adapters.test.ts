@@ -188,6 +188,12 @@ describe("generic page adapter", () => {
     expect(doc.getElementById("benign-text")?.hasAttribute(ID_ATTR)).toBe(false);
   });
 
+  it("checks links as they were written, so a disguised IP address is still seen", () => {
+    const page = dom('<main><p>Your invoice is ready to view. <a href="http://3627734734/invoice">Open invoice</a></p></main>', "https://example.org/");
+    const [item] = scanDocument(page)!.items;
+    expect(item.signals.map(s => s.id)).toContain("url.obfuscated_ip");
+  });
+
   it("caps preview and excerpt sizes", () => {
     const long = `${PHISH_TEXT} ${"lorem ipsum dolor sit amet ".repeat(300)}`;
     const big = dom(`<main><p>${long} <a href="http://verify-login.top/x">x</a></p></main>`, "https://example.org/");

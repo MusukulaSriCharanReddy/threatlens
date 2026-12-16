@@ -71,7 +71,7 @@ export function unwrapLink(href: string): string {
       const target = url.searchParams.get("q") ?? url.searchParams.get("url");
       if (target && /^https?:\/\//i.test(target)) return target;
     }
-    return url.href;
+    return href;
   } catch {
     return href;
   }
@@ -81,7 +81,10 @@ export function collectLinks(root: Element, exclude?: (a: HTMLAnchorElement) => 
   const links = new Set<string>();
   for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (exclude?.(a)) continue;
-    const href = a.href;
+    // The address as written, when it is absolute: a.href would already have turned a
+    // disguised IP address (http://3627734734/) into a plain one.
+    const written = a.getAttribute("href")?.trim() ?? "";
+    const href = /^https?:\/\//i.test(written) ? written : a.href;
     if (!/^https?:\/\//i.test(href)) continue;
     links.add(unwrapLink(href));
     if (links.size >= LIMITS.maxLinksPerBlock) break;
