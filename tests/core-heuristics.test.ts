@@ -128,7 +128,25 @@ describe("message heuristics", () => {
   it("does not escalate a QR sign-in shown on a page", () => {
     const ids = analyzeText("Scan this QR code to log in with your banking app. The QR code expires in 60 seconds.", "page").map(s => s.id);
     expect(ids).not.toContain("page.coercive_request");
-    expect(ids).not.toContain("page.callback_phishing");
+  });
+
+  it("escalates a QR code only when it is pushed for the account", () => {
+    const coercive = (text: string) => analyzeMessage(text).signals.some(s => s.id === "message.coercive_request");
+    expect(coercive("Your account has been suspended. Scan the attached QR code with your phone.")).toBe(true);
+    expect(coercive("Your mailbox password expires today. Scan the QR code below to sign in and keep it.")).toBe(true);
+    for (const text of [
+      "Your boarding pass expires today. Scan the attached QR code at the gate.",
+      "Offer ends today! Scan the QR code below to complete your order.",
+      "Last reminder: scan the attached QR code to access your event tickets."
+    ]) {
+      expect(coercive(text), text).toBe(false);
+    }
+  });
+
+  it("looks for callback phishing in messages only", () => {
+    const text = "Your plan was charged $299.99. If this wasn't you, call +1 (808) 555-0143.";
+    expect(analyzeText(text, "message").map(s => s.id)).toContain("message.callback_phishing");
+    expect(analyzeText(text, "page").some(s => s.id.endsWith("callback_phishing"))).toBe(false);
   });
 
   it("does not flag everyday mentions of QR codes", () => {

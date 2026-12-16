@@ -108,7 +108,7 @@ export const MESSAGE_RULES: Rule[] = [
     patterns: [
       /\bscan (the |this |our )?(attached|enclosed|below|following) qr\b/i,
       /\bscan (the |this |our )?qr([- ]?code)? (below|above|attached|enclosed|in the attached)\b/i,
-      /\bqr([- ]?code)?\b.{0,30}\bto (re-?verify|verify|validate|confirm|re-?authenticate|authenticate|sign ?in|log ?in|unlock|reactivate|secure|keep|restore|reset|set up (mfa|2fa|two[- ]factor)|(access|update) your|review (the|your) (document|file|invoice|statement)|sign (the|your) (document|agreement|contract)|complete (the|your))\b/i
+      /\bqr([- ]?code)?\b.{0,30}\bto (re-?verify|verify|validate|confirm|re-?authenticate|authenticate|sign ?in|log ?in|unlock|reactivate|restore|reset|set up (mfa|2fa|two[- ]factor)|update your (authenticator|mfa|2fa|password)|review (the|your) (document|file|invoice|statement)|sign (the|your) (document|agreement|contract))\b/i
     ]
   },
   {
@@ -334,12 +334,22 @@ function callbackSignal(text: string): Signal | null {
   };
 }
 
+// A QR code offered for signing in or securing an account, the core of QR-code phishing.
+const QR_FOR_SIGN_IN = /\bqr\b.{0,40}\b(re-?verify|verify|re-?authenticate|authenticate|sign ?in|log ?in|unlock|reactivate|restore|reset|mfa|2fa|two[- ]factor)\b/i;
+
+/**
+ * A QR lure under pressure: a threat to the account, or urgency about a QR code for signing in.
+ * QR codes on pages (e.g. a bank's QR sign-in) are normal, so they only escalate in messages.
+ */
+function pressuredQrLure(has: (suffix: string) => boolean, category: "message" | "page", text: string): boolean {
+  if (category !== "message" || !has("qr_lure")) return false;
+  return has("account_threat") || (has("urgency") && QR_FOR_SIGN_IN.test(text));
+}
+
 /** Urgency or threats alongside a request to sign in, pay or scan. */
-function coerciveSignal(has: (suffix: string) => boolean, category: "message" | "page"): Signal | null {
+function coerciveSignal(has: (suffix: string) => boolean, category: "message" | "page", text: string): Signal | null {
   const pressure = has("urgency") || has("account_threat");
-  // QR codes on pages (e.g. a bank's QR sign-in) are normal, so they only escalate in messages.
-  const qrLure = category === "message" && has("qr_lure");
-  if (!pressure || !(has("credential_request") || has("payment_request") || qrLure)) return null;
+  if (!(pressure && (has("credential_request") || has("payment_request"))) && !pressuredQrLure(has, category, text)) return null;
   return {
     id: `${category}.coercive_request`,
     category,
@@ -358,7 +368,7 @@ function coerciveSignal(has: (suffix: string) => boolean, category: "message" | 
 function combineMessageSignals(signals: Signal[], category: "message" | "page", text: string): Signal[] {
   const has = (suffix: string) => signals.some(s => s.id.endsWith(suffix));
   const callback = category === "message" ? callbackSignal(text) : null;
-  const coercive = coerciveSignal(has, category);
+  const coercive = coerciveSignal(has, category, text);
   return [...signals, ...(callback ? [callback] : []), ...(coercive ? [coercive] : [])];
 }
 
