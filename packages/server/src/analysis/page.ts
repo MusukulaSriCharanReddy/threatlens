@@ -414,6 +414,17 @@ const passwordChecks: PageCheck = ({ doc, pageUrl, untrustedHost }) => {
 
 const formDropCheck: PageCheck = ({ doc }) => formExfiltrationSignal(doc.formTargets);
 
+const mailtoPasswordCheck: PageCheck = ({ doc }) => {
+  const form = doc.forms.find(f => f.hasPassword && f.action?.toLowerCase().startsWith("mailto:"));
+  if (!form) return null;
+  return sig({
+    id: "page.password_form_mailto", category: "page", severity: "high",
+    title: "Password form emails what you type",
+    detail: "The login form has no server behind it: submitting it opens an email to a fixed address with your password inside. Real sign-in pages never work this way.",
+    evidence: [clip(form.action!, 80)]
+  });
+};
+
 const cardCheck: PageCheck = ({ doc, pageDomain, untrustedHost, claimedBrands }) => {
   if (!doc.cardInput || isKnownBrandDomain(pageDomain)) return null;
   return sig({
@@ -487,8 +498,8 @@ const textCheck: PageCheck = ({ doc }) => analyzeText(doc.text.slice(0, 8000), "
 const scriptCheck: PageCheck = ({ doc }) => scriptSignals(doc.scripts, doc.text);
 
 const PAGE_CHECKS: PageCheck[] = [
-  brandCheck, passwordChecks, formDropCheck, cardCheck, metaRefreshCheck, scriptRedirectCheck,
-  hiddenFrameCheck, executableLinkCheck, scriptCheck, textCheck
+  brandCheck, passwordChecks, formDropCheck, mailtoPasswordCheck, cardCheck,
+  metaRefreshCheck, scriptRedirectCheck, hiddenFrameCheck, executableLinkCheck, scriptCheck, textCheck
 ];
 
 function isBotChallengePage(html: string): boolean {
