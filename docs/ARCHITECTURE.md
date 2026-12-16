@@ -40,7 +40,7 @@ The **AnalysisManager** (`server/src/analysis/manager.ts`) queues work with a co
 
 | Stage | Module | Notes |
 | --- | --- | --- |
-| Message | `core/message.ts` | Rule table of social-engineering cues; weak cues combine into a stronger "pressure + request" signal, QR-code lures escalate only in messages, and a charge notice with a "wasn't you?" prompt and a number to call becomes callback phishing. If no URL was given, the riskiest extracted link becomes the target. |
+| Message | `core/message.ts` | Rule table of social-engineering cues; weak cues combine into a stronger "pressure + request" signal, QR-code lures escalate only in messages and only when pushed for the account, and a charge notice with a "wasn't you?" prompt and a number to call in that same sentence (or the next, after a question) becomes callback phishing. If no URL was given, the riskiest extracted link becomes the target. |
 | URL | `core/url.ts`, `core/brands.ts` | A list of small `UrlCheck` functions: IP hosts, userinfo, punycode, TLDs, shorteners, free hosting, brand-in-foreign-host, homoglyph look-alikes. |
 | Fetch | `server/net/safe-fetch.ts` | Three profiles (crawler, desktop, mobile) in parallel, alongside the VirusTotal lookup. |
 | Page | `server/analysis/page.ts` | Extracts a `PageDoc` once, then runs a list of `PageCheck` functions. Scripts are read as text, never executed. |
