@@ -57,6 +57,48 @@ describe("URL heuristics", () => {
     expect(ids("https://micros0ft-support.web.app")).toEqual(expect.arrayContaining(["brand.lookalike_domain", "url.free_hosting"]));
   });
 
+  it("flags internationalised domains whose letters imitate a brand", () => {
+    for (const u of ["https://xn--pple-43d.com", "https://xn--80ak6aa92e.com/id", "https://login.xn--pypal-4ve.com", "https://xn--ggle-55da.com"]) {
+      expect(ids(u), u).toEqual(expect.arrayContaining(["url.punycode", "brand.homograph_domain"]));
+    }
+  });
+
+  it("shows how a punycode domain reads, defanged so it can't be clicked", () => {
+    const u = normalizeUrlInput("https://xn--pple-43d.com");
+    const found = analyzeUrl(u);
+    expect(found.find(s => s.id === "url.punycode")?.evidence).toContain("reads as аpple[.]com");
+    expect(found.find(s => s.id === "brand.homograph_domain")?.evidence).toEqual(["xn--pple-43d.com reads as аpple[.]com"]);
+  });
+
+  it("catches look-alike letters in a misspelt brand name", () => {
+    expect(ids("https://micrоs0ft-login.com")).toContain("brand.homograph_domain");
+    expect(ids("https://pаypa1-help.com")).toContain("brand.homograph_domain");
+  });
+
+  it("does not treat ordinary internationalised domains as homographs", () => {
+    for (const u of ["https://xn--mnchen-3ya.de", "https://xn--bcher-kva.example", "https://xn--wgv71a119e.jp", "https://xn--e1afmkfd.xn--p1ai"]) {
+      expect(ids(u).filter(i => i.startsWith("brand.")), u).toEqual([]);
+    }
+  });
+
+  it("needs a swapped letter inside the brand's name to call it a homograph", () => {
+    for (const u of ["https://clöud-dienste.de", "https://fïnance.com", "https://mail-für-alle.de", "https://bücher-email.de", "https://société-finance.fr"]) {
+      expect(ids(u), u).not.toContain("brand.homograph_domain");
+    }
+  });
+
+  it("reads Armenian and other look-alike letters", () => {
+    for (const u of ["https://օutlook.com", "https://ԍoogle.com", "https://outlooк.com", "https://linκedin.com", "https://ցmail.com", "https://gitհub.com", "https://օutlօօk-սpdate.com"]) {
+      expect(ids(u), u).toContain("brand.homograph_domain");
+    }
+  });
+
+  it("leaves brand names already spelled in plain letters to the existing checks", () => {
+    const got = ids("https://xn--paypal-sicher-8ob.com");
+    expect(got).toContain("brand.name_in_foreign_host");
+    expect(got).not.toContain("brand.homograph_domain");
+  });
+
   it("does not flag the brands' real domains", () => {
     for (const u of ["https://accounts.google.com", "https://login.microsoftonline.com", "https://www.paypal.com/signin", "https://appleid.apple.com", "https://github.com/login"]) {
       expect(ids(u), u).toEqual([]);

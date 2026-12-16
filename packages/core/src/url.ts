@@ -1,6 +1,7 @@
 import { parse as parseDomain } from "tldts";
 import type { Signal, UrlFacts } from "./schemas.js";
-import { brandsInHostname, isBrandDomain, isKnownBrandDomain, lookalikeBrand } from "./brands.js";
+import { brandsInHostname, isBrandDomain, isKnownBrandDomain, lookalikeBrand, type Brand } from "./brands.js";
+import { confusableSkeleton, hostnameToUnicode } from "./idn.js";
 
 export class InvalidUrlError extends Error {}
 
@@ -122,15 +123,82 @@ const checkUserinfo: UrlCheck = ({ url }) => {
   });
 };
 
+const hasPunycode = (host: string) => host.split(".").some(label => label.startsWith("xn--"));
+
+/** The Unicode form of a hostname, defanged so it can't be clicked or pasted as a working address. */
+const readable = (host: string) => hostnameToUnicode(host).replace(/\./g, "[.]");
+
 const checkPunycode: UrlCheck = ({ host }) =>
-  host.split(".").some(label => label.startsWith("xn--"))
+  hasPunycode(host)
     ? signal({
         id: "url.punycode", category: "url", severity: "medium",
         title: "Internationalised (punycode) domain",
         detail: "The domain uses non-ASCII characters, which can be used to imitate familiar names with look-alike letters.",
-        evidence: [host]
+        evidence: [host, `reads as ${readable(host)}`]
       })
     : null;
+
+interface LatinReading {
+  text: string;
+  /** Characters that were accented or look-alike letters. */
+  changed: boolean[];
+  /** Characters that were look-alike letters from another script (Cyrillic а, Greek ο), not just accented. */
+  foreign: boolean[];
+}
+
+/** The plain-Latin reading of a hostname, and which of its characters were swapped. */
+function readAsLatin(unicodeHost: string): LatinReading {
+  const reading: LatinReading = { text: "", changed: [], foreign: [] };
+  for (const ch of unicodeHost.toLowerCase()) {
+    const latin = confusableSkeleton(ch);
+    const unaccented = ch.normalize("NFD").replace(/\p{M}/gu, "");
+    const length = [...latin].length;
+    reading.changed.push(...Array<boolean>(length).fill(latin !== ch));
+    reading.foreign.push(...Array<boolean>(length).fill(latin !== unaccented));
+    reading.text += latin;
+  }
+  return reading;
+}
+
+function swappedInside(text: string, swapped: boolean[], word: string): boolean {
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    if (swapped.slice(at, at + word.length).includes(true)) return true;
+  }
+  return false;
+}
+
+/**
+ * The brand a non-ASCII hostname imitates once look-alike letters are read as
+ * Latin (аpple.com → apple.com). A swapped letter must sit inside the brand's
+ * name. An exact name may come from accented letters (gmaïl); a near miss
+ * (аpp1e) needs a letter from another script, so ordinary accented names
+ * (münchen.de, clöud-dienste.de) are left alone.
+ */
+function homographBrand({ host, rd, facts }: UrlContext): Brand | undefined {
+  if (!hasPunycode(host) || isKnownBrandDomain(rd)) return undefined;
+  const reading = readAsLatin(hostnameToUnicode(host));
+  if (!reading.changed.includes(true)) return undefined;
+  // A brand already spelled out in plain letters is reported by checkBrandMisuse.
+  const plainBrands = brandsInHostname(host);
+  const exact = brandsInHostname(reading.text).find(brand =>
+    !plainBrands.includes(brand) && brand.keywords.some(kw => swappedInside(reading.text, reading.changed, kw))
+  );
+  if (exact) return exact;
+  const suffix = facts.publicSuffix ? readAsLatin(hostnameToUnicode(facts.publicSuffix)).text : null;
+  const near = lookalikeBrand(reading.text, null, suffix);
+  return near && !plainBrands.includes(near.brand) && swappedInside(reading.text, reading.foreign, near.token) ? near.brand : undefined;
+}
+
+const checkHomograph: UrlCheck = ctx => {
+  const brand = homographBrand(ctx);
+  if (!brand) return null;
+  return signal({
+    id: "brand.homograph_domain", category: "brand", severity: "high",
+    title: `Look-alike letters imitate ${brand.name}`,
+    detail: `The domain swaps some letters for look-alike or accented ones, so it reads as ${brand.name} but belongs to someone else. This is called a homograph attack.`,
+    evidence: [`${ctx.host} reads as ${readable(ctx.host)}`]
+  });
+};
 
 const checkNoTls: UrlCheck = ({ facts }) =>
   facts.scheme === "http" && !facts.isIp
@@ -193,7 +261,8 @@ const checkPort: UrlCheck = ({ url }) =>
     : null;
 
 /** Brand name in a host the brand doesn't own (paypal.com.secure-login.xyz) or a typosquat of it (paypa1.com). */
-const checkBrandMisuse: UrlCheck = ({ facts, host, rd }) => {
+const checkBrandMisuse: UrlCheck = ctx => {
+  const { facts, host, rd } = ctx;
   if (facts.isIp || isKnownBrandDomain(rd)) return null;
   const brands = brandsInHostname(host).filter(b => !isBrandDomain(b, rd));
   const out = brands.slice(0, 2).map(brand => signal({
@@ -203,7 +272,8 @@ const checkBrandMisuse: UrlCheck = ({ facts, host, rd }) => {
     evidence: [host]
   }));
   const look = lookalikeBrand(host, rd, facts.publicSuffix);
-  if (look && !brands.includes(look.brand)) {
+  // Homographs are reported by checkHomograph, which can name what the reader actually sees.
+  if (look && !brands.includes(look.brand) && look.brand !== homographBrand(ctx)) {
     out.push(signal({
       id: "brand.lookalike_domain", category: "brand", severity: "high",
       title: `Look-alike of ${look.brand.name}`,
@@ -234,7 +304,7 @@ const checkLength: UrlCheck = ({ url }) =>
     : null;
 
 const URL_CHECKS: UrlCheck[] = [
-  checkIpHost, checkUserinfo, checkPunycode, checkNoTls, checkAbusedTld, checkShortener,
+  checkIpHost, checkUserinfo, checkPunycode, checkHomograph, checkNoTls, checkAbusedTld, checkShortener,
   checkFreeHosting, checkDeepSubdomain, checkPort, checkBrandMisuse, checkLureWords, checkLength
 ];
 
