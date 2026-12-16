@@ -185,7 +185,11 @@ describe("message heuristics", () => {
       "Your Creative Cloud plan will be charged $54.99 on May 3. To cancel, sign in to your account. Transaction ID 4829104822.",
       "Your invoice has been processed. Reference 3048 2210 9934. To stop automatic payments, update your settings.",
       "Your membership renewed today. To cancel please contact the front desk on 020 7946 0958.",
-      "Your order #112-3456789-1234567 was charged $49.99. If you didn't place this order, visit Your Orders to cancel it. We're always happy to help with anything else about your account or your recent orders. Need help? Call 1-888-555-0123."
+      "Your order #112-3456789-1234567 was charged $49.99. If you didn't place this order, visit Your Orders to cancel it. We're always happy to help with anything else about your account or your recent orders. Need help? Call 1-888-555-0123.",
+      "Questions? Call 1-800-555-0100. Your order was charged $25.00. If you didn't make this purchase, visit your orders page.",
+      "Your card was charged $40.00 for order 1234567890. If you did not place this order, contact us with your order number 1234567890.",
+      "Your invoice was charged $80.00. If you don't recognize it, reach out with reference 4410 2291 7736 on our website.",
+      "Your plan was charged $12.00. If this wasn't you, contact support in the app. Transaction ID: 9823 4471 2290."
     ];
     for (const text of texts) {
       const ids = analyzeMessage(text).signals.map(s => s.id);

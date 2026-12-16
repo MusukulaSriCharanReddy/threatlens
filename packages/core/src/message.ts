@@ -241,14 +241,57 @@ const DISPUTE_PROMPT = /(\bdid ?n(o|['’])?t (authori[sz]e|make|place|recogni[s
 
 // A number given to call, as opposed to an order or reference number that happens to be long.
 const CALL_VERB = /\b(call|dial|phone|ring|contact|reach)\b/gi;
+// "Order #", "Ref:", "Transaction ID" and the like just before a number.
+const ID_LABEL = /\b(id|ref|reference|order|transaction|txn|invoice|account|acct|case|ticket|no)\b\.?\s*(number|no\.?)?\s*[:#]?\s*$|#\s*$/i;
+// Ends a sentence: . ! or ? followed by a space, or a line break. Leaves "$349.99" and "1.800.555.0101" whole.
+const SENTENCE_END = /[.!?](?=\s)|\n/g;
 
-/** Numbers offered to call shortly after a "wasn't you?" prompt, not a help line further down a real receipt. */
+function sentenceStart(text: string, at: number): number {
+  let start = 0;
+  for (const end of text.slice(0, at).matchAll(new RegExp(SENTENCE_END))) start = end.index + 1;
+  return start;
+}
+
+function sentenceEnd(text: string, from: number): number {
+  const re = new RegExp(SENTENCE_END);
+  re.lastIndex = from;
+  const end = re.exec(text.slice(0, from + 300));
+  return end ? end.index + 1 : Math.min(text.length, from + 300);
+}
+
+/**
+ * The prompt's own sentence, and the next one when that sentence is a question ("Not you? Call…").
+ * A help line in an earlier or later sentence of a real receipt is left out.
+ */
+function promptWindow(text: string, prompt: RegExpExecArray): string {
+  const promptEnd = prompt.index + prompt[0].length;
+  const start = Math.max(sentenceStart(text, prompt.index), prompt.index - 160);
+  let end = sentenceEnd(text, promptEnd - 1);
+  if (text[end - 1] === "?") end = sentenceEnd(text, end);
+  return text.slice(start, Math.min(end, promptEnd + 200));
+}
+
+/** The first number to call after the verb. "Contact" and "reach" only count with a phone-shaped number. */
+function numberAfter(window: string, verb: RegExpExecArray): string | undefined {
+  const after = window.slice(verb.index, verb.index + 100);
+  const strictShape = /^(contact|reach)$/i.test(verb[0]);
+  for (const m of after.matchAll(PHONE_IN_TEXT)) {
+    const phone = m[0].trim();
+    if (phone.replace(/\D/g, "").length < 8 || ID_LABEL.test(after.slice(Math.max(0, m.index - 30), m.index))) continue;
+    if (strictShape && !/[+()\s.-]/.test(phone)) continue;
+    return phone;
+  }
+  return undefined;
+}
+
+/** Numbers offered to call right after a "wasn't you?" prompt, not a help line elsewhere in a real receipt. */
 function numbersToCall(text: string): string[] {
   const numbers: string[] = [];
   for (const prompt of [...text.matchAll(DISPUTE_PROMPT)].slice(0, 5)) {
-    const window = text.slice(Math.max(0, prompt.index - 120), prompt.index + prompt[0].length + 160);
-    for (const verb of window.matchAll(CALL_VERB)) {
-      numbers.push(...phoneNumbersIn(window.slice(verb.index, verb.index + 100)).slice(0, 1));
+    const window = promptWindow(text, prompt);
+    for (const verb of [...window.matchAll(CALL_VERB)].slice(0, 10)) {
+      const phone = numberAfter(window, verb);
+      if (phone) numbers.push(phone);
     }
   }
   return unique(numbers);
