@@ -22,7 +22,7 @@ export interface Brand {
 
 export const BRANDS: Brand[] = [
   { id: "google", name: "Google", keywords: ["google", "gmail"], domains: ["google.com", "gmail.com", "youtube.com", "googleusercontent.com", "gstatic.com", "withgoogle.com", "google.co.in", "google.co.uk"] },
-  { id: "microsoft", name: "Microsoft", keywords: ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail"], wordKeywords: ["outlook"], domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "office365.com", "outlook.com", "sharepoint.com", "onedrive.com", "hotmail.com", "msn.com", "azure.com", "windows.net", "bing.com", "skype.com"] },
+  { id: "microsoft", name: "Microsoft", keywords: ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail"], wordKeywords: ["outlook"], domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "office365.com", "outlook.com", "sharepoint.com", "onedrive.com", "hotmail.com", "msn.com", "azure.com", "windows.net", "bing.com", "skype.com", "msftauth.net", "msauth.net"] },
   { id: "apple", name: "Apple", keywords: ["apple", "icloud", "itunes", "appleid"], wordKeywords: ["apple"], domains: ["apple.com", "icloud.com", "me.com", "mzstatic.com"] },
   { id: "amazon", name: "Amazon", keywords: ["amazon", "aws"], wordKeywords: ["amazon"], domains: ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.in", "amazon.ca", "amazon.co.jp", "amazonaws.com", "aws.amazon.com", "a2z.com"] },
   { id: "paypal", name: "PayPal", keywords: ["paypal"], domains: ["paypal.com", "paypal.me", "paypalobjects.com"] },
