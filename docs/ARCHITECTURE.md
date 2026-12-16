@@ -43,7 +43,7 @@ The **AnalysisManager** (`server/src/analysis/manager.ts`) queues work with a co
 | Message | `core/message.ts` | Rule table of social-engineering cues; weak cues combine into a stronger "pressure + request" signal. If no URL was given, the riskiest extracted link becomes the target. |
 | URL | `core/url.ts`, `core/brands.ts` | A list of small `UrlCheck` functions: IP hosts, userinfo, punycode, TLDs, shorteners, free hosting, brand-in-foreign-host, homoglyph look-alikes. |
 | Fetch | `server/net/safe-fetch.ts` | Three profiles (crawler, desktop, mobile) in parallel, alongside the VirusTotal lookup. |
-| Page | `server/analysis/page.ts` | Extracts a `PageDoc` once, then runs a list of `PageCheck` functions. Scripts are read as text, never executed. |
+| Page | `server/analysis/page.ts` | Extracts a `PageDoc` once, then runs a list of `PageCheck` functions. Scripts are read as text, never executed. Checks include brand icons hotlinked from the brand, forms posting to bots, webhooks or email (each form judged by its own fields, including a button's own `formaction`), and HTML smuggling (a file decoded and downloaded by the page's own script, or carried in a data: link and recognised by its name, type or first bytes). |
 | Cloaking | `server/analysis/cloaking.ts` | Compares profiles: form hidden from the crawler, destination divergence, crawler blocked, device divergence. |
 | Reputation | `server/integrations/virustotal.ts` | URL report, falling back to the domain report. Lookup only. |
 | Verdict | `core/scoring.ts` | Deduplicates and scores signals; picks recommendations from a table. |
