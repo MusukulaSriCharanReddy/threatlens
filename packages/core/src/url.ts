@@ -112,6 +112,26 @@ const checkIpHost: UrlCheck = ({ facts, host }) =>
       })
     : null;
 
+/** The host exactly as it was written in the input, before URL parsing normalised it. */
+function writtenHost(input: string): string {
+  const afterScheme = refang(input).replace(/^[a-z][a-z0-9+.-]*:/i, "").replace(/^\/+/, "");
+  const authority = afterScheme.split(/[/?#\\]/)[0] ?? "";
+  return authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "").replace(/\.$/, "").toLowerCase();
+}
+
+/** IPv4 written as one big number, in hex or octal, or with parts left out: 3627734734, 0xd8.0x3a.0xd6.0xce, 127.1. */
+const checkObfuscatedIp: UrlCheck = ({ facts, host }) => {
+  if (!facts.isIp || host.startsWith("[")) return null;
+  const written = writtenHost(facts.input);
+  if (!written || written === host) return null;
+  return signal({
+    id: "url.obfuscated_ip", category: "url", severity: "medium",
+    title: "IP address written in a disguised form",
+    detail: "The address is a number written in an unusual way (one long number, hex or octal) that browsers quietly turn into an IP address. Nobody writes addresses like this except to hide where a link goes.",
+    evidence: [`${written} → ${host}`]
+  });
+};
+
 const checkUserinfo: UrlCheck = ({ url }) => {
   const authority = url.href.split("/")[2] ?? "";
   if (!url.username && !url.password && !authority.includes("@")) return null;
@@ -304,7 +324,7 @@ const checkLength: UrlCheck = ({ url }) =>
     : null;
 
 const URL_CHECKS: UrlCheck[] = [
-  checkIpHost, checkUserinfo, checkPunycode, checkHomograph, checkNoTls, checkAbusedTld, checkShortener,
+  checkIpHost, checkObfuscatedIp, checkUserinfo, checkPunycode, checkHomograph, checkNoTls, checkAbusedTld, checkShortener,
   checkFreeHosting, checkDeepSubdomain, checkPort, checkBrandMisuse, checkLureWords, checkLength
 ];
 

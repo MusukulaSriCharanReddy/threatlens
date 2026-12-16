@@ -164,7 +164,8 @@ function riskiestLink(urls: string[]): string | null {
   const ranked = urls
     .map(u => {
       try {
-        return { u, score: riskScore(analyzeUrl(normalizeUrlInput(u))) };
+        const url = normalizeUrlInput(u);
+        return { u, score: riskScore(analyzeUrl(url, urlFacts(u, url))) };
       } catch {
         return { u, score: -1 };
       }

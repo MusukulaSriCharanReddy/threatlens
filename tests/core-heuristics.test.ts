@@ -111,6 +111,20 @@ describe("URL heuristics", () => {
     }
   });
 
+  it("flags IP addresses written as a number, in hex or in octal", () => {
+    for (const u of ["http://3627734734/login", "http://0xd8.0x3a.0xd6.0xce", "http://0330.072.0326.0316/", "hxxp://0xD83AD6CE", "3627734734/path", "http://user@3627734734:8080/", "http:3627734734", "//3627734734/login"]) {
+      expect(ids(u), u).toEqual(expect.arrayContaining(["url.ip_host", "url.obfuscated_ip"]));
+    }
+    const u = normalizeUrlInput("http://3627734734/login");
+    expect(analyzeUrl(u, urlFacts("http://3627734734/login", u)).find(s => s.id === "url.obfuscated_ip")?.evidence).toEqual(["3627734734 → 216.58.214.206"]);
+  });
+
+  it("does not call plainly written IP addresses disguised", () => {
+    for (const u of ["http://45.13.12.1/login", "http://45.13.12.1:8080", "hxxp://45[.]13[.]12[.]1", "http://[2001:db8::1]/", "45.13.12.1"]) {
+      expect(ids(u), u).not.toContain("url.obfuscated_ip");
+    }
+  });
+
   it("flags IP hosts, userinfo tricks, punycode and odd ports", () => {
     expect(ids("http://45.13.12.1/login")).toContain("url.ip_host");
     expect(ids("https://google.com@evil.example")).toContain("url.userinfo");
