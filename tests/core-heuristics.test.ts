@@ -152,6 +152,21 @@ describe("URL heuristics", () => {
     expect(analyzeUrl(normalizeUrlInput("https://out.example.net/go/https:/paypa1.com/login")).find(s => s.id === "url.embedded_url")?.evidence).toEqual(["https://paypa1.com/login"]);
   });
 
+  it("reads addresses that redirectors encode or abbreviate", () => {
+    for (const u of [
+      "https://out.example.net/r?u=https:%252F%252Fpaypa1.com%252Flogin",
+      "https://out.example.net/r?u=https:\\\\paypa1.com\\login",
+      "https://out.example.net/r?next=//paypa1.com/login",
+      "https://www.google.com/amp/s/paypa1.com/login",
+      `https://out.example.net/r?u=${btoa("https://paypa1.com/login")}`,
+      `https://out.example.net/r?u=${btoa("https://paypa1.com/login?x=1").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`
+    ]) {
+      expect(ids(u), u).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
+    }
+    // A path-like value in an ordinary parameter is not an address.
+    expect(ids("https://shop.example.com/search?path=//paypa1.com/login")).toEqual([]);
+  });
+
   it("opens up a redirect that wraps another redirect on the same site", () => {
     const wrapped = `https://www.google.com/url?q=${encodeURIComponent("https://www.google.com/url?q=https://paypa1.com/login")}`;
     expect(ids(wrapped)).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));

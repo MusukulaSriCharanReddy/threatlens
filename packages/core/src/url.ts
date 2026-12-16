@@ -334,17 +334,34 @@ interface EmbeddedUrl {
   url: URL;
 }
 
-function parseEmbedded(value: string): EmbeddedUrl | null {
-  let raw = value.trim();
-  if (/^https?%3a/i.test(raw)) {
+/** Base64 of "http" ("aHR0c"), as some redirectors encode their target. */
+function fromBase64(value: string): string | null {
+  if (!/^aHR0c[A-Za-z0-9+/_-]{8,}={0,2}$/.test(value)) return null;
+  try {
+    return atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    return null;
+  }
+}
+
+interface Candidate {
+  value: string;
+  /** From a redirect-style parameter, where a scheme-less //host is also an address. */
+  redirect: boolean;
+}
+
+function parseEmbedded({ value, redirect }: Candidate): EmbeddedUrl | null {
+  let raw = fromBase64(value.trim()) ?? value.trim();
+  if (/^https?(?:%3a|:%2f)/i.test(raw)) {
     try {
       raw = decodeURIComponent(raw);
     } catch {
       return null;
     }
   }
-  // Paths sometimes collapse the double slash: /redirect/https:/example.com
-  raw = raw.replace(/^(https?:)\/(?!\/)/i, "$1//");
+  if (redirect && /^[/\\]{2}[^/\\]/.test(raw)) raw = `https:${raw}`;
+  // Browsers read backslashes as slashes, and paths sometimes collapse the double slash: /redirect/https:/example.com
+  raw = raw.replace(/^(https?:)[/\\]+/i, "$1//");
   if (raw.length > MAX_URL_LENGTH || !/^https?:\/\//i.test(raw)) return null;
   try {
     return { raw, url: new URL(raw) };
@@ -361,14 +378,22 @@ const MAX_UNWRAP = 3;
 // Parameter names redirectors use. They are read first so decoy parameters can't crowd them out.
 const REDIRECT_PARAMS = /^(u|q|r|to|url|uri|link|next|goto|target|dest|destination|continue|redirect|redirect_?ur[il]|return(_?to|_?url)?)$/i;
 
+/** An address at the end of the path: /redirect/https://…, or an AMP link (/amp/s/example.com/…). */
+function inPath(url: URL): string | undefined {
+  const written = /\/(https?(?::|%3a)(?:\/|%2f){1,2}.+)$/i.exec(url.pathname)?.[1];
+  if (written) return written;
+  const amp = /^\/amp\/s\/([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/.*)?)$/i.exec(url.pathname)?.[1];
+  return amp ? `https://${amp}` : undefined;
+}
+
 /** Raw values that may hold an address: the end of the path, then redirect-style parameters, then the rest. */
-function rawCandidates(url: URL): string[] {
+function rawCandidates(url: URL): Candidate[] {
   const params = [...url.searchParams.entries()];
-  const inPath = /\/(https?(?::|%3a)(?:\/|%2f){1,2}.+)$/i.exec(url.pathname)?.[1];
+  const path = inPath(url);
   return [
-    ...(inPath ? [inPath] : []),
-    ...params.filter(([name]) => REDIRECT_PARAMS.test(name)).map(([, value]) => value),
-    ...params.filter(([name]) => !REDIRECT_PARAMS.test(name)).map(([, value]) => value)
+    ...(path ? [{ value: path, redirect: false }] : []),
+    ...params.filter(([name]) => REDIRECT_PARAMS.test(name)).map(([, value]) => ({ value, redirect: true })),
+    ...params.filter(([name]) => !REDIRECT_PARAMS.test(name)).map(([, value]) => ({ value, redirect: false }))
   ].slice(0, MAX_CANDIDATES);
 }
 
