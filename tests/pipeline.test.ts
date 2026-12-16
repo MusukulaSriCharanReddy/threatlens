@@ -26,6 +26,10 @@ describe("analysis pipeline", () => {
         case "/hop1":
           res.writeHead(302, { location: "/plain" });
           return res.end();
+        case "/away":
+          // Lands on another host whose own URL carries an address; the browser has already arrived.
+          res.writeHead(302, { location: `${site.url}/plain?next=${encodeURIComponent("https://paypa1.com/login")}` });
+          return res.end();
         default:
           return html(res, "<title>Plain page</title><p>Nothing to see.</p>");
       }
@@ -89,6 +93,17 @@ describe("analysis pipeline", () => {
     const { report } = await analyze({ message: "hello" }, { gemini: true, fetchImpl });
     expect(report.status).toBe("completed");
     expect(report.coverage.ai).toMatchObject({ state: "failed", note: "AI provider returned HTTP 500." });
+  });
+
+  it("does not search a landing page's own URL for addresses inside it", async () => {
+    const { report } = await analyze({ url: `${base}/away` });
+    expect(report.profiles.some(p => p.finalUrl?.includes("next="))).toBe(true);
+    expect(report.signals.map(s => s.id)).not.toContain("brand.lookalike_domain");
+  });
+
+  it("picks the riskiest link in a message by how each link was written", async () => {
+    const { report } = await analyze({ message: "Your parcel is waiting: https://paypa1.com/track or http://0x7f.1/track" });
+    expect(report.url?.input).toBe("http://0x7f.1/track");
   });
 
   it("follows redirects and reports where the link lands", async () => {
