@@ -45,7 +45,7 @@ A self-hosted investigator for suspicious links and messages. Paste what you rec
 
 | Area | Examples |
 | --- | --- |
-| **Message** | Urgency and account threats, requests for passwords, codes or payment, gift-card and crypto demands, remote-access tools, fake virus warnings, *ClickFix* ("press Win+R and paste") |
+| **Message** | Urgency and account threats, requests for passwords, codes or payment, gift-card and crypto demands, remote-access tools, fake virus warnings, *ClickFix* ("press Win+R and paste"), QR-code lures, callback phishing (a fake charge with a number to call) |
 | **Link** | Raw and disguised IP hosts (`http://3627734734`), `user@host` tricks, punycode, abused TLDs, shorteners, free-hosting platforms, brand names on domains the brand doesn't own (`paypal.com.secure-login.xyz`), look-alikes (`paypa1.com`, `micros0ft-support.web.app`), homographs written with look-alike Cyrillic, Greek or Armenian letters (`аpple.com`), risky addresses inside redirect links (`google.com/url?q=…`) |
 | **Page** | Fake brand sign-in pages, brand icons hotlinked from the real site, password forms posting to another site, over plain HTTP or by email, clipboard-command payloads, exfiltration to Telegram/Discord/form relays from scripts or form actions, HTML smuggling, obfuscated scripts, anti-inspection tricks, hidden iframes, notification lures, executable downloads, invalid certificates |
 | **Cloaking** | Login form hidden from scanners, different destinations per device, scanners blocked while browsers get content |
