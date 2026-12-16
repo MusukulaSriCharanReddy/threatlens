@@ -250,6 +250,13 @@ describe("analyzePage", () => {
     expect(withPassword.signals.find(s => s.id === "brand.borrowed_icon")?.severity).toBe("medium");
   });
 
+  it("flags the brand's icon on a page hosted on the brand's shared hosting", () => {
+    for (const url of ["https://evil123.z13.web.core.windows.net/", "https://evil.sharepoint.com/sites/x", "https://evil-bucket.s3.amazonaws.com/index.html"]) {
+      const html = `<head><link rel="icon" href="https://aadcdn.msftauth.net/shared/1.0/content/images/favicon_a_eupayfgghqiai7k9sol6lg2.ico"></head><form><input type="password"></form>`;
+      expect(ids(html, url), url).toContain("brand.borrowed_icon");
+    }
+  });
+
   it("does not flag icons the site is entitled to or that come from shared hosting", () => {
     const head = (href: string) => `<head><link rel="icon" href="${href}"><link rel="stylesheet" href="https://www.paypalobjects.com/x.css"></head>`;
     expect(ids(head("https://www.paypalobjects.com/webstatic/icon/pp32.png"), "https://www.paypal.com/signin")).toEqual([]);
@@ -264,7 +271,8 @@ describe("analyzePage", () => {
       "https://www.dropbox.com/s/abc/icon.png?raw=1",
       "https://media.licdn.com/dms/image/photo.jpg",
       "https://contoso.sharepoint.com/sites/team/SiteAssets/logo.png",
-      "https://onedrive.live.com/embed?resid=abc"
+      "https://onedrive.live.com/embed?resid=abc",
+      "https://scontent.fdel1-1.fna.fbcdn.net/v/t39/photo.jpg"
     ]) {
       expect(ids(head(href), "https://bakery.example/"), href).toEqual([]);
     }

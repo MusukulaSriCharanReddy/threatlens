@@ -713,12 +713,17 @@ const CUSTOMER_CONTENT_PATHS: Array<{ host: RegExp; path: RegExp }> = [
   { host: /^(drive|docs)\.google\.com$/, path: /./ },
   { host: /^(www\.)?dropbox\.com$/, path: /^\/(s|scl)\// },
   { host: /^(www\.)?github\.com$/, path: /^\/[^/]+\.png$/i },
-  { host: /^onedrive\.live\.com$/, path: /./ }
+  { host: /^onedrive\.live\.com$/, path: /./ },
+  { host: /^scontent[\w.-]*\.fbcdn\.net$/, path: /./ }
 ];
 
 /** Matches the domain itself and anything under it (private suffixes make `bucket.s3.amazonaws.com` its own domain). */
 const isCustomerContent = (domain: string) => CUSTOMER_CONTENT_DOMAINS.some(d => domain === d || domain.endsWith(`.${d}`));
 const FAVICON_SERVICE = /^\/s2\/favicons|^\/faviconV2/i;
+
+/** A page on a brand's shared hosting (storage buckets, SharePoint) is not the brand's own page. */
+const pageBelongsTo = (brand: Brand, pageDomain: string | null) =>
+  isBrandDomain(brand, pageDomain) && !isCustomerContent(pageDomain ?? "");
 
 /** The brand whose own server an icon is hotlinked from, when the page isn't on that brand's domain. */
 function iconBrand(href: string, ctx: PageContext): { brand: Brand; icon: URL } | null {
@@ -728,7 +733,7 @@ function iconBrand(href: string, ctx: PageContext): { brand: Brand; icon: URL } 
   if (!iconDomain || isCustomerContent(iconDomain)) return null;
   if (CUSTOMER_CONTENT_PATHS.some(c => c.host.test(icon.hostname) && c.path.test(icon.pathname))) return null;
   const brand = isKnownBrandDomain(iconDomain);
-  return brand && !isBrandDomain(brand, ctx.pageDomain) ? { brand, icon } : null;
+  return brand && !pageBelongsTo(brand, ctx.pageDomain) ? { brand, icon } : null;
 }
 
 const borrowedIconCheck: PageCheck = ctx => {
