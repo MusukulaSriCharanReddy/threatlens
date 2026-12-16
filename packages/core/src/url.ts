@@ -383,18 +383,21 @@ const siteOf = (e: EmbeddedUrl) => {
 
 /**
  * Addresses carried inside a link (google.com/url?q=https://…, ?redirect=https%3A%2F%2F…,
- * /redirect/https://…), one per host. A same-site wrapper (google.com/url?q=https://www.google.com/url?q=…)
- * is opened up rather than skipped, up to a few levels.
+ * /redirect/https://…), one per host. Each address is opened up in turn, so a chain of
+ * redirects (l.facebook.com → google.com/url → …) is followed a few levels deep. Addresses
+ * on the link's own site are followed but not reported.
  */
 function embeddedUrls(url: URL, outer: string): EmbeddedUrl[] {
   const found = new Map<string, EmbeddedUrl>();
+  const seen = new Set<string>();
   let wrappers = [url];
-  for (let level = 0; level < MAX_UNWRAP && wrappers.length; level++) {
+  for (let level = 0; level < MAX_UNWRAP && wrappers.length && found.size < MAX_EMBEDDED_HOSTS; level++) {
     const next: URL[] = [];
     for (const e of wrappers.flatMap(rawCandidates).map(parseEmbedded)) {
-      if (!e || LOCAL_HOST.test(e.url.hostname) || found.has(e.url.hostname)) continue;
-      if (siteOf(e) === outer) next.push(e.url);
-      else found.set(e.url.hostname, e);
+      if (!e || LOCAL_HOST.test(e.url.hostname) || seen.has(e.url.href)) continue;
+      seen.add(e.url.href);
+      next.push(e.url);
+      if (siteOf(e) !== outer && !found.has(e.url.hostname)) found.set(e.url.hostname, e);
     }
     wrappers = next.slice(0, MAX_EMBEDDED_HOSTS);
   }
@@ -408,26 +411,42 @@ function embeddedUrls(url: URL, outer: string): EmbeddedUrl[] {
 const worthRaising = (s: Signal) => s.severity !== "low" && s.id !== "url.punycode";
 
 /**
+ * A big brand's own redirects (Outlook Safe Links, Google) carry the newsletters and
+ * shops people really use, where a brand name in someone else's domain is often a
+ * reseller or fan site. Inside those, that finding alone isn't high.
+ */
+function capInsideBrandLink(s: Signal, outerIsBrand: boolean): Signal {
+  return outerIsBrand && s.id === "brand.name_in_foreign_host" && s.severity === "high" ? { ...s, severity: "medium" } : s;
+}
+
+/**
  * Open redirects let a link start on a trusted site and end somewhere else
- * (google.com/url?q=…). Checks the address inside the link like the link itself.
+ * (google.com/url?q=…). Checks each address inside the link like the link itself.
  */
 const checkEmbeddedUrl: UrlCheck = ({ url, host, rd, depth }) => {
   if (depth > 0) return null;
+  const outerIsBrand = isKnownBrandDomain(rd) !== undefined;
+  const reported: string[] = [];
+  const findings: Signal[] = [];
   for (const embedded of embeddedUrls(url, rd ?? host)) {
     const inner = embedded.url.hostname;
-    const found = runChecks(embedded.url, urlFacts(embedded.raw, embedded.url), depth + 1).filter(s => s.severity !== "info");
+    const found = runChecks(embedded.url, urlFacts(embedded.raw, embedded.url), depth + 1)
+      .filter(s => s.severity !== "info")
+      .map(s => capInsideBrandLink(s, outerIsBrand));
     if (!found.some(worthRaising)) continue;
-    return [
-      signal({
-        id: "url.embedded_url", category: "url", severity: "info",
-        title: "Link carries another address",
-        detail: `The link carries a second address, ${inner}, inside it. Redirects on trusted sites are abused this way so a link looks safe while it sends you elsewhere. The findings about ${inner} come from that second address.`,
-        evidence: [embedded.url.href]
-      }),
-      ...found.map(s => ({ ...s, evidence: [`inside the link: ${inner}`, ...s.evidence] }))
-    ];
+    reported.push(embedded.url.href);
+    findings.push(...found.map(s => ({ ...s, evidence: [`inside the link: ${inner}`, ...s.evidence] })));
   }
-  return null;
+  if (!reported.length) return null;
+  return [
+    signal({
+      id: "url.embedded_url", category: "url", severity: "info",
+      title: reported.length > 1 ? "Link carries other addresses" : "Link carries another address",
+      detail: "Redirects on trusted sites are abused this way so a link looks safe while it sends you elsewhere. Findings marked \"inside the link\" come from the address they name, not from the link itself.",
+      evidence: reported
+    }),
+    ...findings
+  ];
 };
 
 const URL_CHECKS: UrlCheck[] = [

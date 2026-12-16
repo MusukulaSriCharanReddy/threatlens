@@ -149,7 +149,7 @@ describe("URL heuristics", () => {
     for (const u of ["https://out.example.net/redirect/https%3A%2F%2Fpaypa1.com%2Flogin", "https://out.example.net/go/https:/paypa1.com/login"]) {
       expect(ids(u), u).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
     }
-    expect(analyzeUrl(normalizeUrlInput("https://out.example.net/go/https:/paypa1.com/login")).find(s => s.id === "url.embedded_url")?.detail).toContain("paypa1.com");
+    expect(analyzeUrl(normalizeUrlInput("https://out.example.net/go/https:/paypa1.com/login")).find(s => s.id === "url.embedded_url")?.evidence).toEqual(["https://paypa1.com/login"]);
   });
 
   it("opens up a redirect that wraps another redirect on the same site", () => {
@@ -198,9 +198,25 @@ describe("URL heuristics", () => {
     }
   });
 
-  it("looks only one level deep into links inside links", () => {
-    const nested = `https://www.google.com/url?q=${encodeURIComponent("https://example.org/r?u=https://paypa1.com")}`;
-    expect(ids(nested)).not.toContain("brand.lookalike_domain");
+  it("follows a chain of redirects across sites, up to three addresses deep", () => {
+    const chain = `https://l.facebook.com/l.php?u=${encodeURIComponent(`https://www.google.com/url?q=${encodeURIComponent("https://paypa1.com/login")}`)}`;
+    expect(ids(chain)).toEqual(expect.arrayContaining(["url.embedded_url", "brand.lookalike_domain"]));
+    const tooDeep = ["https://a.example/r?u=", "https://b.example/r?u=", "https://c.example/r?u=", "https://d.example/r?u=", "https://paypa1.com/"]
+      .reduceRight((inner, outer) => `${outer}${encodeURIComponent(inner)}`);
+    expect(ids(tooDeep)).not.toContain("brand.lookalike_domain");
+  });
+
+  it("reports what it finds at every address inside a link", () => {
+    const u = normalizeUrlInput("https://out.example.net/r?a=https://paypa1.com/login&b=http://45.13.12.1/x");
+    const signals = analyzeUrl(u);
+    expect(signals.map(s => s.id)).toEqual(expect.arrayContaining(["brand.lookalike_domain", "url.ip_host"]));
+    expect(signals.find(s => s.id === "url.embedded_url")?.evidence).toEqual(["https://paypa1.com/login", "http://45.13.12.1/x"]);
+  });
+
+  it("lowers a brand name in someone else's domain when a big brand's own redirect carries it", () => {
+    const severity = (u: string) => analyzeUrl(normalizeUrlInput(u)).find(s => s.id === "brand.name_in_foreign_host")?.severity;
+    expect(severity("https://www.google.com/url?q=https://paypal-community.example.org/")).toBe("medium");
+    expect(severity("https://click.example.net/r?u=https://paypal-community.example.org/")).toBe("high");
   });
 
   it("lines up look-alike letters with characters outside the basic plane", () => {
